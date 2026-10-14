@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent } from '../ui/dialog';
 import { PersonDetails } from './PersonDetails';
 import { useSearchContext } from '../../contexts/SearchContext';
-import { getPersonById } from '../../utils/apiUtils';
-import { Loader2 } from 'lucide-react';
+import { usePersonDetails } from '../../hooks';
 
 export interface PersonModalProps {
   personId: number;
@@ -12,23 +12,14 @@ export interface PersonModalProps {
 }
 
 export function PersonModal({ personId, isOpen, closeModal }: PersonModalProps) {
-  const { personData, updatePersonData } = useSearchContext();
-  const [isLoading, setIsLoading] = useState(false);
+  const { updatePersonData } = useSearchContext();
+  const { data: personData, isLoading } = usePersonDetails(personId > 0 ? personId : null);
 
   useEffect(() => {
-    if (personId > 0 && (!personData || personData.id !== personId)) {
-      setIsLoading(true);
-      getPersonById(personId)
-        .then((data) => {
-          updatePersonData(data);
-          setIsLoading(false);
-        })
-        .catch((err) => {
-          console.error('Error fetching person data:', err);
-          setIsLoading(false);
-        });
+    if (personData) {
+      updatePersonData(personData);
     }
-  }, [personId, personData, updatePersonData]);
+  }, [personData, updatePersonData]);
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && closeModal()}>

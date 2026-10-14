@@ -5,7 +5,11 @@ import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { SearchResult } from '../../types';
-import { TMDB_GENRES, fetchSearchResults } from '../../utils/apiUtils';
+import { TMDB_GENRES } from '../../constants/api';
+import { tmdbKeys } from '../../hooks/query-keys';
+import { queryClient } from '../../lib/query-client';
+import { unwrapApiResponse } from '../../services/api-client';
+import { getSurprisePool } from '../../services/tmdb.service';
 import { useSettings } from '../../contexts/SettingsContext';
 import { SurpriseReel } from './SurpriseReel';
 import { SurpriseWinnerSpotlight } from './SurpriseWinnerSpotlight';
@@ -104,31 +108,10 @@ export function SurprisePickerModal({
       return watchedList.slice(0, 50);
     }
 
-    const isGenre = chosenSource.startsWith('genre_');
-    const genreId = isGenre ? chosenSource.replace('genre_', '') : undefined;
-    const category = isGenre ? '' : chosenSource;
-    const filters = genreId ? { genre: genreId } : undefined;
-
-    // Fetch pages 1, 2, and 3 concurrently to reach top 50
-    const [p1, p2, p3] = await Promise.all([
-      fetchSearchResults('', category, 1, 'movie', filters, region),
-      fetchSearchResults('', category, 2, 'movie', filters, region),
-      fetchSearchResults('', category, 3, 'movie', filters, region),
-    ]);
-
-    const combined = [
-      ...((p1.results || []) as SearchResult[]),
-      ...((p2.results || []) as SearchResult[]),
-      ...((p3.results || []) as SearchResult[]),
-    ];
-
-    const uniqueMap = new Map<number, SearchResult>();
-    for (const movie of combined) {
-      if (movie && movie.id && !uniqueMap.has(movie.id)) {
-        uniqueMap.set(movie.id, movie);
-      }
-    }
-    return Array.from(uniqueMap.values()).slice(0, 50);
+    return queryClient.fetchQuery({
+      queryKey: tmdbKeys.surprisePool(chosenSource, region),
+      queryFn: async ({ signal }) => unwrapApiResponse(await getSurprisePool(chosenSource, region, signal)),
+    });
   };
 
   const startNewShuffle = async (chosenSource = source) => {

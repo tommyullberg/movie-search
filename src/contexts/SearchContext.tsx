@@ -1,7 +1,23 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SearchResult, MovieDetails, PersonDetails } from '../types';
-import { SearchType, AdvancedFilterOptions, getMovieById } from '../utils/apiUtils';
+import type { AdvancedFilterOptions, SearchType } from '../schemas/search.schema';
+import { tmdbKeys } from '../hooks/query-keys';
+import { queryClient } from '../lib/query-client';
+import { unwrapApiResponse } from '../services/api-client';
+import { getMovieById } from '../services/tmdb.service';
+
+async function fetchCachedMovieById(movieId: number): Promise<MovieDetails | null> {
+  try {
+    return await queryClient.fetchQuery({
+      queryKey: tmdbKeys.movie(movieId),
+      queryFn: async ({ signal }) => unwrapApiResponse(await getMovieById(movieId, signal)),
+    });
+  } catch (err) {
+    console.error('Error fetching movie details:', err);
+    return null;
+  }
+}
 
 export interface DetailHistoryItem {
   type: 'movie' | 'person';
@@ -148,7 +164,7 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
           }
           return prev;
         });
-        getMovieById(movieId)
+        void fetchCachedMovieById(movieId)
           .then((data) => {
             setMovieData(data);
             if (data?.title) {
@@ -163,8 +179,7 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
                 return prev;
               });
             }
-          })
-          .catch((err) => console.error('Error fetching deep-linked movie:', err));
+          });
       }
     } else if (personParam) {
       const personId = Number(personParam);
@@ -234,7 +249,7 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
       return next;
     });
     try {
-      const data = await getMovieById(movieId);
+      const data = await fetchCachedMovieById(movieId);
       setMovieData(data);
       if (data?.title) {
         setDetailHistory([{ type: 'movie', id: movieId, title: data.title }]);
@@ -269,7 +284,7 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
       return next;
     });
     try {
-      const data = await getMovieById(movieId);
+      const data = await fetchCachedMovieById(movieId);
       setMovieData(data);
       if (data?.title) {
         setDetailHistory(prev => {
@@ -317,7 +332,7 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
         return next;
       });
       try {
-        const data = await getMovieById(target.id);
+        const data = await fetchCachedMovieById(target.id);
         setMovieData(data);
       } catch (err) {
         console.error('Error navigating back to movie:', err);

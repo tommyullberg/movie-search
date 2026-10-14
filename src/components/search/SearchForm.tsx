@@ -17,7 +17,11 @@ import {
 import { useSearchContext } from '../../contexts/SearchContext';
 import { useWatchlist } from '../../contexts/WatchlistContext';
 import { useSettings } from '../../contexts/SettingsContext';
-import { fetchSearchResults, SearchType } from '../../utils/apiUtils';
+import { DEFAULT_ADVANCED_FILTERS, type SearchType } from '../../schemas/search.schema';
+import { tmdbKeys } from '../../hooks/query-keys';
+import { queryClient } from '../../lib/query-client';
+import { unwrapApiResponse } from '../../services/api-client';
+import { fetchSearchResults } from '../../services/tmdb.service';
 import { SearchResult } from '../../types';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
@@ -104,17 +108,39 @@ export function SearchForm() {
     updateError(null);
     updateSearchResults([]); // Clear old results to show skeleton
     updatePage(1); // Reset page on new search
-    const { results, totalPages, error } = await fetchSearchResults(
-      term,
-      category,
-      1,
-      sType,
-      isAdvancedOpen ? advancedFilters : undefined,
-      region
-    );
-    updateSearchResults(results as SearchResult[]);
-    updateTotalPages(totalPages || 0);
-    if (error) updateError(error);
+    const activeFilters = isAdvancedOpen ? advancedFilters : undefined;
+    try {
+      const data = await queryClient.fetchQuery({
+        queryKey: [
+          ...tmdbKeys.search({
+            searchTerm: term.trim(),
+            searchCategory: category,
+            searchType: sType,
+            advancedFilters: activeFilters,
+            region,
+          }),
+          1,
+        ],
+        queryFn: async ({ signal }) =>
+          unwrapApiResponse(
+            await fetchSearchResults(
+              {
+                searchTerm: term,
+                searchCategory: category,
+                page: 1,
+                searchType: sType,
+                advancedFilters: activeFilters,
+                region,
+              },
+              signal
+            )
+          ),
+      });
+      updateSearchResults(data.results);
+      updateTotalPages(data.totalPages);
+    } catch (err) {
+      updateError(err instanceof Error ? err.message : 'Could not fetch search results.');
+    }
     updateIsLoading(false);
   };
 
@@ -169,10 +195,9 @@ export function SearchForm() {
   };
 
   const handleResetFilters = () => {
-    const emptyFilters = { genre: '', year: '', minRating: 0, sortBy: 'popularity.desc', watchProvider: '' };
-    updateAdvancedFilters(emptyFilters);
+    updateAdvancedFilters({ ...DEFAULT_ADVANCED_FILTERS });
     if (!searchTerm.trim() && !searchCategory) {
-      runSearch('', '', searchType);
+      void runSearch('', '', searchType);
     }
   };
 

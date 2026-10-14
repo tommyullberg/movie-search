@@ -4,7 +4,8 @@ import { SlidersHorizontal, RotateCcw, Tv } from 'lucide-react';
 import { Button } from '../ui/button';
 import { useSearchContext } from '../../contexts/SearchContext';
 import { useSettings } from '../../contexts/SettingsContext';
-import { TMDB_GENRES } from '../../utils/apiUtils';
+import { TMDB_GENRES } from '../../constants/api';
+import { sortBySchema } from '../../schemas/search.schema';
 
 export interface AdvancedFiltersPanelProps {
   isOpen: boolean;
@@ -180,9 +181,11 @@ export function AdvancedFiltersPanel({ isOpen, onApply, onReset }: AdvancedFilte
                 id="filter-sort"
                 value={advancedFilters.sortBy || 'popularity.desc'}
                 onChange={(e) => {
-                  const newSort = e.target.value;
-                  updateAdvancedFilters((prev) => ({ ...prev, sortBy: newSort }));
-                  updateSearchCategory('');
+                  const parsedSort = sortBySchema.safeParse(e.target.value);
+                  if (parsedSort.success) {
+                    updateAdvancedFilters((prev) => ({ ...prev, sortBy: parsedSort.data }));
+                    updateSearchCategory('');
+                  }
                 }}
                 className="w-full h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
               >

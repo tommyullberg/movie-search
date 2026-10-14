@@ -1,5 +1,5 @@
 import React, { FormEvent, KeyboardEvent } from 'react';
-import { fetchSearchResults } from '../../utils/apiUtils';
+import { fetchSearchResults } from '../../services/tmdb.service';
 import { useSearchContext } from '../../contexts/SearchContext';
 import { motion } from 'framer-motion';
 import { Film, AlertCircle, Loader2, Bookmark, User, Eye } from 'lucide-react';
@@ -66,8 +66,17 @@ export function SearchResults() {
       updateIsFetchingMore(true);
       const nextPage = page + 1;
       updatePage(nextPage);
-      const { results } = await fetchSearchResults(searchTerm, searchCategory, nextPage, searchType, advancedFilters, region);
-      appendSearchResults(results as SearchResult[]);
+      const response = await fetchSearchResults({
+        searchTerm,
+        searchCategory,
+        page: nextPage,
+        searchType,
+        advancedFilters,
+        region,
+      });
+      if (response.status === 'success') {
+        appendSearchResults(response.data.results);
+      }
       updateIsFetchingMore(false);
     }
   };
