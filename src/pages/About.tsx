@@ -5,6 +5,15 @@ import { Card, CardHeader, CardContent } from '../components/ui/card';
 import { BookOpen } from 'lucide-react';
 import surpriseVideo from '../../docs/images/v2-surprise-me.mp4';
 
+const docImageModules = import.meta.glob<string>('../../docs/images/*.png', {
+  eager: true,
+  import: 'default',
+});
+
+function resolveDocImageUrl(filename: string): string | undefined {
+  return docImageModules[`../../docs/images/${filename}`];
+}
+
 export default function About() {
   const [htmlContent, setHtmlContent] = useState('');
 
@@ -19,7 +28,15 @@ export default function About() {
           /<p><a href="https:\/\/github\.com\/user-attachments\/assets\/[^"]+".*?<\/a><\/p>/g,
           `<div class="my-4"><video src="${surpriseVideo}" controls class="w-full max-w-full rounded-xl border border-border shadow-lg" preload="metadata"></video></div>`
         );
-        const transformedHtmlContent = shiftHeadingsDown(withVideos);
+        // Resolve relative docs/images/*.png paths to Vite-bundled asset URLs so they work on /about/ in dev, preview, and production
+        const withResolvedImages = withVideos.replace(
+          /src="docs\/images\/([^"]+)"/g,
+          (match, filename: string) => {
+            const resolvedUrl = resolveDocImageUrl(filename);
+            return resolvedUrl ? `src="${resolvedUrl}"` : match;
+          }
+        );
+        const transformedHtmlContent = shiftHeadingsDown(withResolvedImages);
         setHtmlContent(transformedHtmlContent);
       } catch (err) {
         console.error('Could not load README.md', err);
