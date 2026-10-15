@@ -1,22 +1,11 @@
 import { useEffect, useState } from 'react';
 import { shiftHeadingsDown } from '../utils/helpers';
 import { marked } from 'marked';
-import { useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import {
-  variants,
-  transition,
-  onAnimationStart,
-  onAnimationComplete
-} from '../utils/pageAnimations';
 import { Card, CardHeader, CardContent } from '../components/ui/card';
 import { BookOpen } from 'lucide-react';
 import surpriseVideo from '../../docs/images/v2-surprise-me.mp4';
 
 export default function About() {
-  const location = useLocation();
-  const direction = location.state?.direction || 'right';
-
   const [htmlContent, setHtmlContent] = useState('');
 
   useEffect(() => {
@@ -59,17 +48,7 @@ export default function About() {
   };
 
   return (
-    <motion.div
-      className="mx-auto max-w-4xl py-4"
-      variants={variants}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      transition={transition}
-      custom={direction}
-      onAnimationStart={onAnimationStart}
-      onAnimationComplete={onAnimationComplete}
-    >
+    <div className="mx-auto max-w-4xl py-4">
       <Card className="border border-border bg-card shadow-xl">
         <CardHeader className="border-b border-border pb-6 text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/15 text-primary border border-primary/30" aria-hidden="true">
@@ -86,6 +65,6 @@ export default function About() {
           />
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   );
 }

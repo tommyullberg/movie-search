@@ -12,53 +12,67 @@
     --popover: #141418;
     --popover-foreground: #fafafa;
     --primary: #22c55e;
-    --primary-foreground: #052e16; /* Deep green for 12:1 contrast against green button */
+    --primary-foreground: #052e16;
+    /* Deep green for 12:1 contrast against green button */
     --secondary: #27272a;
     --secondary-foreground: #fafafa;
     --muted: #27272a;
-    --muted-foreground: #cbd5e1; /* Slate-300: 11.5:1 contrast against #09090b */
+    --muted-foreground: #cbd5e1;
+    /* Slate-300: 11.5:1 contrast against #09090b */
     --accent: #27272a;
     --accent-foreground: #fafafa;
     --destructive: #ef4444;
     --destructive-foreground: #ffffff;
-    --border: #3f3f46; /* Zinc-700: 3.5:1 contrast against background for clear UI borders */
+    --border: #3f3f46;
+    /* Zinc-700: 3.5:1 contrast against background for clear UI borders */
     --input: #3f3f46;
-    --ring: #4ade80; /* Bright focus ring with high visibility */
+    --ring: #4ade80;
+    /* Bright focus ring with high visibility */
     --radius: 0.75rem;
   }
 
-  [data-theme="light"], .light {
+  [data-theme="light"],
+  .light {
     /* Light Mode Defaults - High contrast WCAG AA compliant */
-    --background: #d8dde3; /* Deeper neutral gray so white cards & forms pop */
-    --foreground: #090d16; /* Slate-950: 18:1 contrast against white/background */
+    --background: #d8dde3;
+    /* Deeper neutral gray so white cards & forms pop */
+    --foreground: #090d16;
+    /* Slate-950: 18:1 contrast against white/background */
     --card: #ffffff;
     --card-foreground: #090d16;
     --popover: #ffffff;
     --popover-foreground: #090d16;
-    --primary: #15803d; /* Green-700: 6.0:1 contrast against white text */
+    --primary: #15803d;
+    /* Green-700: 6.0:1 contrast against white text */
     --primary-foreground: #ffffff;
-    --secondary: #e2e8f0; /* Slate-200 */
+    --secondary: #e2e8f0;
+    /* Slate-200 */
     --secondary-foreground: #0f172a;
     --muted: #f1f5f9;
-    --muted-foreground: #334155; /* Slate-700: 9.6:1 contrast against white, 8.8:1 against slate-50 */
+    --muted-foreground: #334155;
+    /* Slate-700: 9.6:1 contrast against white, 8.8:1 against slate-50 */
     --accent: #e2e8f0;
     --accent-foreground: #090d16;
-    --destructive: #b91c1c; /* Red-700: 6.5:1 contrast */
+    --destructive: #b91c1c;
+    /* Red-700: 6.5:1 contrast */
     --destructive-foreground: #ffffff;
-    --border: #cbd5e1; /* Slate-300: 3.1:1 UI element boundary contrast */
+    --border: #cbd5e1;
+    /* Slate-300: 3.1:1 UI element boundary contrast */
     --input: #cbd5e1;
     --ring: #15803d;
   }
 
   /* High Contrast Mode Overrides - Maximum WCAG AAA Contrast */
-  [data-high-contrast="true"], .high-contrast {
+  [data-high-contrast="true"],
+  .high-contrast {
     --background: #000000;
     --foreground: #ffffff;
     --card: #000000;
     --card-foreground: #ffffff;
     --popover: #000000;
     --popover-foreground: #ffffff;
-    --primary: #facc15; /* High-contrast vivid yellow */
+    --primary: #facc15;
+    /* High-contrast vivid yellow */
     --primary-foreground: #000000;
     --secondary: #1a1a1a;
     --secondary-foreground: #ffffff;
@@ -73,7 +87,8 @@
     --ring: #facc15;
   }
 
-  [data-high-contrast="true"][data-theme="light"], .high-contrast.light {
+  [data-high-contrast="true"][data-theme="light"],
+  .high-contrast.light {
     --background: #ffffff;
     --foreground: #000000;
     --card: #ffffff;
@@ -166,19 +181,23 @@ select:disabled {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: var(--border);
   border-radius: 9999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: var(--muted-foreground);
 }
 
 /* Respect user motion preferences globally */
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {
@@ -199,9 +218,11 @@ select:disabled {
   0% {
     background-position: 0% 50%;
   }
+
   50% {
     background-position: 100% 50%;
   }
+
   100% {
     background-position: 0% 50%;
   }
@@ -216,4 +237,112 @@ select:disabled {
 #search-section-title {
   font-size: clamp(1.25rem, 0.1389rem + 5.556vw, 1.875rem);
   line-height: 1.25;
+}
+
+/* Rotating rainbow border */
+@property --rainbow-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes rainbow-border-spin {
+  to {
+    --rainbow-angle: 360deg;
+  }
+}
+
+.rainbow-border-hover,
+.rainbow-border-always {
+  position: relative;
+  isolation: isolate;
+}
+
+.rainbow-border-hover::before,
+.rainbow-border-always::before {
+  content: "";
+  position: absolute;
+  inset: -2.0px;
+  border-radius: inherit;
+  padding: 2.0px;
+  background: conic-gradient(from var(--rainbow-angle),
+      #4285f4,
+      #34a853,
+      #fbbc05,
+      #ea4335,
+      #4285f4);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  z-index: 2;
+}
+
+.rainbow-border-hover::after,
+.rainbow-border-always::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  padding: 3px;
+  background: conic-gradient(from var(--rainbow-angle),
+      #4285f4,
+      #34a853,
+      #fbbc05,
+      #ea4335,
+      #4285f4);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  filter: blur(2px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  z-index: 1;
+}
+
+.rainbow-border-hover:hover:not(:disabled)::before,
+.rainbow-border-always::before {
+  opacity: 1;
+  animation: rainbow-border-spin 2s linear infinite;
+}
+
+.rainbow-border-hover:hover:not(:disabled)::after,
+.rainbow-border-always::after {
+  opacity: 0.22;
+  animation: rainbow-border-spin 2s linear infinite;
+}
+
+/* Disable decorative rainbow border in High Contrast mode to preserve WCAG AAA */
+[data-high-contrast="true"] .rainbow-border-hover::before,
+[data-high-contrast="true"] .rainbow-border-hover::after,
+[data-high-contrast="true"] .rainbow-border-always::before,
+[data-high-contrast="true"] .rainbow-border-always::after,
+.high-contrast .rainbow-border-hover::before,
+.high-contrast .rainbow-border-hover::after,
+.high-contrast .rainbow-border-always::before,
+.high-contrast .rainbow-border-always::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .rainbow-border-hover:hover:not(:disabled)::before,
+  .rainbow-border-hover:hover:not(:disabled)::after,
+  .rainbow-border-always::before,
+  .rainbow-border-always::after {
+    animation: none !important;
+  }
 }

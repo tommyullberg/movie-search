@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   DEFAULT_ADVANCED_FILTERS,
@@ -40,6 +40,9 @@ interface SearchContextData {
   goBackDetail: () => void;
   goBackToSearch: () => void;
   recordCurrentDetailTitle: (type: 'movie' | 'person', id: number, title: string) => void;
+  hasSavedScrollPosition: (urlKey: string) => boolean;
+  getSavedScrollPosition: (urlKey: string) => number | null;
+  clearSavedScrollPosition: (urlKey: string) => void;
 }
 
 const SearchContext = createContext<SearchContextData | undefined>(undefined);
@@ -63,6 +66,8 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
   const [highlightedMovieId, setHighlightedMovieId] = useState<number>(0);
   const [surprisePoolOverride, setSurprisePoolOverride] = useState<SearchResult[] | null>(null);
   const [lastSearchUrl, setLastSearchUrl] = useState<string>('/');
+  const savedScrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const enteredDetailFromSearchRef = useRef<boolean>(false);
 
   // Remember last search URL when browsing the home route
   useEffect(() => {
@@ -103,11 +108,13 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
       };
 
       const nextParams = buildSearchParamsForUrl(merged);
+      const queryString = nextParams.toString();
+      const targetUrl = queryString ? `/?${queryString}` : '/';
+      savedScrollPositionsRef.current.delete(targetUrl);
       if (location.pathname === '/') {
         setSearchParams(nextParams);
       } else {
-        const queryString = nextParams.toString();
-        void navigate(queryString ? `/?${queryString}` : '/');
+        void navigate(targetUrl);
       }
     },
     [location.pathname, navigate, parsedUrlState, setSearchParams]
@@ -115,6 +122,7 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
 
   const resetSearchState = useCallback(() => {
     setSurprisePoolOverride(null);
+    savedScrollPositionsRef.current.delete('/');
     if (location.pathname === '/') {
       setSearchParams(new URLSearchParams());
     } else {
@@ -122,20 +130,44 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
     }
   }, [location.pathname, navigate, setSearchParams]);
 
+  const saveCurrentSearchScroll = useCallback(() => {
+    if (location.pathname === '/') {
+      const currentKey = location.search ? `/${location.search}` : '/';
+      savedScrollPositionsRef.current.set(currentKey, window.scrollY);
+    }
+  }, [location.pathname, location.search]);
+
+  const hasSavedScrollPosition = useCallback((urlKey: string) => {
+    return savedScrollPositionsRef.current.has(urlKey);
+  }, []);
+
+  const getSavedScrollPosition = useCallback((urlKey: string) => {
+    const saved = savedScrollPositionsRef.current.get(urlKey);
+    return saved === undefined ? null : saved;
+  }, []);
+
+  const clearSavedScrollPosition = useCallback((urlKey: string) => {
+    savedScrollPositionsRef.current.delete(urlKey);
+  }, []);
+
   const openMovieDetailDirect = useCallback(
     (movieId: number, title?: string) => {
+      saveCurrentSearchScroll();
+      enteredDetailFromSearchRef.current = location.pathname === '/';
       setDetailHistory([{ type: 'movie', id: movieId, title: title ?? '' }]);
       void navigate(`/movie/${movieId}`);
     },
-    [navigate]
+    [location.pathname, navigate, saveCurrentSearchScroll]
   );
 
   const openPersonDetailDirect = useCallback(
     (personId: number, name?: string) => {
+      saveCurrentSearchScroll();
+      enteredDetailFromSearchRef.current = location.pathname === '/';
       setDetailHistory([{ type: 'person', id: personId, title: name ?? '' }]);
       void navigate(`/person/${personId}`);
     },
-    [navigate]
+    [location.pathname, navigate, saveCurrentSearchScroll]
   );
 
   const navigateToMovie = useCallback(
@@ -167,9 +199,16 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
   }, [detailHistory, lastSearchUrl, navigate]);
 
   const goBackToSearch = useCallback(() => {
+    const stepsBack = detailHistory.length;
     setDetailHistory([]);
+    if (enteredDetailFromSearchRef.current && stepsBack > 0) {
+      enteredDetailFromSearchRef.current = false;
+      void navigate(-stepsBack);
+      return;
+    }
+    enteredDetailFromSearchRef.current = false;
     void navigate(lastSearchUrl);
-  }, [lastSearchUrl, navigate]);
+  }, [detailHistory.length, lastSearchUrl, navigate]);
 
   const recordCurrentDetailTitle = useCallback(
     (type: 'movie' | 'person', id: number, title: string) => {
@@ -213,6 +252,9 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
       goBackDetail,
       goBackToSearch,
       recordCurrentDetailTitle,
+      hasSavedScrollPosition,
+      getSavedScrollPosition,
+      clearSavedScrollPosition,
     }),
     [
       parsedUrlState,
@@ -231,6 +273,9 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
       goBackDetail,
       goBackToSearch,
       recordCurrentDetailTitle,
+      hasSavedScrollPosition,
+      getSavedScrollPosition,
+      clearSavedScrollPosition,
     ]
   );
 

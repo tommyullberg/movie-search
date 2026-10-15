@@ -18,14 +18,13 @@ export function PersonCard({ person, onClick, onKeyDown }: PersonCardProps) {
     <Card
       role="button"
       tabIndex={0}
-      aria-haspopup="dialog"
       aria-label={`View profile for ${person.name}`}
       onClick={onClick}
       onKeyDown={onKeyDown}
-      className="overflow-hidden border border-border bg-card text-card-foreground hover:border-primary transition-all duration-300 hover:shadow-xl hover:-translate-y-1.5 flex flex-col h-full focus-visible:ring-4 focus-visible:ring-ring"
+      className="rainbow-border-hover border border-border bg-card text-card-foreground hover:border-transparent transition-all duration-300 hover:shadow-xl hover:-translate-y-1.5 flex flex-col h-full focus-visible:ring-4 focus-visible:ring-ring"
     >
       {/* Profile Image Container */}
-      <div className="relative aspect-[2/3] w-full overflow-hidden bg-muted">
+      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-t-xl bg-muted">
         {person.profile_path ? (
           <img
             src={`${URL_IMAGE_PROFILE_h632}${person.profile_path}`}

@@ -199,7 +199,7 @@ export function SearchForm() {
           aria-label="Movie search"
           className="mb-6"
         >
-          <div className="relative flex flex-col sm:flex-row sm:items-center shadow-md rounded-2xl sm:rounded-xl bg-card border border-border focus-within:ring-2 focus-within:ring-primary focus-within:border-primary transition-all overflow-hidden sm:overflow-visible">
+          <div className="rainbow-border-always relative flex flex-col sm:flex-row sm:items-center shadow-md rounded-2xl sm:rounded-xl bg-card border border-border transition-all">
             {/* Search Icon + Input */}
             <div className="flex items-center w-full px-3 py-1 sm:p-0 sm:flex-1 sm:min-w-0 sm:order-2">
               <Search

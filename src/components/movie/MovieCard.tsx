@@ -39,20 +39,19 @@ export function MovieCard({
       id={`movie-card-${movie.id}`}
       role="button"
       tabIndex={0}
-      aria-haspopup="dialog"
       aria-label={`View details for ${movie.title}, released ${formatDate(movie.release_date || '') || 'unknown date'}`}
       onClick={onClick}
       onKeyDown={onKeyDown}
       className={cn(
-        'overflow-hidden border transition-all duration-300 flex flex-col h-full focus-visible:ring-4 focus-visible:ring-ring group',
+        'rainbow-border-hover border transition-all duration-300 flex flex-col h-full focus-visible:ring-4 focus-visible:ring-ring group',
         isHighlighted
           ? 'ring-4 ring-primary border-primary shadow-2xl scale-[1.03] bg-primary/5 -translate-y-2'
-          : 'border-border bg-card text-card-foreground hover:border-primary hover:shadow-xl hover:-translate-y-1.5',
+          : 'border-border bg-card text-card-foreground hover:border-transparent hover:shadow-xl hover:-translate-y-1.5',
         className
       )}
     >
       {/* Poster Image Container */}
-      <div className="relative aspect-[2/3] w-full overflow-hidden bg-muted">
+      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-t-xl bg-muted">
         {movie.poster_path ? (
           <img
             src={`${URL_IMAGE_POSTER_w342}${movie.poster_path}`}

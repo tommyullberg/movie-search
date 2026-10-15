@@ -1,18 +1,11 @@
 import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
 import { PersonDetails } from '../components/person/PersonDetails';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Button } from '../components/ui/button';
 import { useSearchContext } from '../contexts/SearchContext';
 import { usePersonDetails } from '../hooks';
-import {
-  onAnimationComplete,
-  onAnimationStart,
-  transition,
-  variants,
-} from '../utils/pageAnimations';
 
 export default function PersonDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -27,17 +20,7 @@ export default function PersonDetailsPage() {
   }, [personData, recordCurrentDetailTitle]);
 
   return (
-    <motion.div
-      className="w-full pb-12"
-      variants={variants}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      transition={transition}
-      custom="right"
-      onAnimationStart={onAnimationStart}
-      onAnimationComplete={onAnimationComplete}
-    >
+    <div className="w-full pb-12">
       <div className="mb-4">
         <Button
           type="button"
@@ -75,6 +58,6 @@ export default function PersonDetailsPage() {
           <PersonDetails personData={personData} />
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }

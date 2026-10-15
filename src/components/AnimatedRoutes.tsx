@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
+import { useSearchContext } from '../contexts/SearchContext';
 import About from '../pages/About';
 import Home from '../pages/Home';
 import MovieDetailsPage from '../pages/MovieDetailsPage';
@@ -10,6 +10,7 @@ import PersonDetailsPage from '../pages/PersonDetailsPage';
 export function AnimatedRoutes() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { hasSavedScrollPosition } = useSearchContext();
 
   // Redirect legacy ?movie=<id> and ?person=<id> query URLs to dedicated detail routes
   useEffect(() => {
@@ -26,20 +27,23 @@ export function AnimatedRoutes() {
   }, [location.pathname, location.search, navigate]);
 
   useEffect(() => {
-    if (!location.hash) {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    if (location.hash) return;
+    if (location.pathname === '/') {
+      const currentKey = location.search ? `/${location.search}` : '/';
+      if (hasSavedScrollPosition(currentKey)) {
+        return;
+      }
     }
-  }, [location.pathname, location.hash]);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [hasSavedScrollPosition, location.pathname, location.search, location.hash]);
 
   return (
-    <AnimatePresence initial={false}>
-      <Routes location={location} key={location.pathname}>
-        <Route path="/" index element={<Home />} />
-        <Route path="/movie/:id" element={<MovieDetailsPage />} />
-        <Route path="/person/:id" element={<PersonDetailsPage />} />
-        <Route path="/about" element={<About />} />
-        <Route path="*" element={<NoPage404 />} />
-      </Routes>
-    </AnimatePresence>
+    <Routes>
+      <Route path="/" index element={<Home />} />
+      <Route path="/movie/:id" element={<MovieDetailsPage />} />
+      <Route path="/person/:id" element={<PersonDetailsPage />} />
+      <Route path="/about" element={<About />} />
+      <Route path="*" element={<NoPage404 />} />
+    </Routes>
   );
 }

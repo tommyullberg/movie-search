@@ -1,6 +1,7 @@
 import { useMemo, type FormEvent, type KeyboardEvent } from 'react';
 import { motion } from 'framer-motion';
 import { AlertCircle, Bookmark, Eye, Film, Loader2, User } from 'lucide-react';
+import { TMDB_GENRES } from '../../constants/api';
 import { useSearchContext } from '../../contexts/SearchContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useWatchlist } from '../../contexts/WatchlistContext';
@@ -30,7 +31,7 @@ export function SearchResults() {
   } = useSearchContext();
 
   const { getReview, getSortedList, watchlist, watchedList, librarySort } = useWatchlist();
-  const { region } = useSettings();
+  const { region, regionName, activeProviders } = useSettings();
 
   const isLocalLibrary = searchCategory === 'watchlist' || searchCategory === 'watched';
 
@@ -115,6 +116,121 @@ export function SearchResults() {
     searchTerm || searchCategory || hasActiveAdvancedFilters(advancedFilters)
   );
 
+  const resultsHeader = useMemo(() => {
+    if (surprisePoolOverride) {
+      return {
+        title: 'Surprise Me Picks',
+        subtitle: `Showing ${searchResults.length} movies from your random reel`,
+      };
+    }
+
+    if (searchTerm) {
+      const typeLabel =
+        searchType === 'person'
+          ? 'Cast & Crew'
+          : searchType === 'keyword'
+            ? 'Theme / Keyword'
+            : 'Movies';
+      return {
+        title: `${typeLabel}: "${searchTerm}"`,
+        subtitle: searchResults.length > 0 ? `Showing ${searchResults.length} results` : '',
+      };
+    }
+
+    if (hasActiveAdvancedFilters(advancedFilters)) {
+      const parts: string[] = [];
+      if (advancedFilters.genre) {
+        const genreObj = TMDB_GENRES.find((g) => g.id.toString() === advancedFilters.genre);
+        if (genreObj) parts.push(genreObj.name);
+      }
+      if (advancedFilters.year) {
+        parts.push(advancedFilters.year);
+      }
+      if (advancedFilters.minRating > 0) {
+        parts.push(`Rating ${advancedFilters.minRating}+`);
+      }
+      if (advancedFilters.watchProvider) {
+        if (advancedFilters.watchProvider === 'any') {
+          parts.push(`Streaming in ${regionName}`);
+        } else {
+          const provider = activeProviders.find(
+            (p) => p.id.toString() === advancedFilters.watchProvider
+          );
+          parts.push(
+            provider ? `${provider.name} (${regionName})` : `Streaming in ${regionName}`
+          );
+        }
+      }
+
+      const sortLabels: Record<string, string> = {
+        'popularity.desc': 'Most Popular',
+        'vote_average.desc': 'Highest Rated',
+        'primary_release_date.desc': 'Newest Releases',
+        'revenue.desc': 'Top Box Office',
+      };
+      const sortLabel = sortLabels[advancedFilters.sortBy] ?? '';
+
+      return {
+        title: parts.length > 0 ? parts.join(' • ') : 'Discover Movies',
+        subtitle: [
+          sortLabel && advancedFilters.sortBy !== 'popularity.desc' ? `Sorted by ${sortLabel}` : '',
+          searchResults.length > 0 ? `Showing ${searchResults.length} movies` : '',
+        ]
+          .filter(Boolean)
+          .join(' • '),
+      };
+    }
+
+    switch (searchCategory) {
+      case 'nowplaying':
+        return {
+          title: `In Theaters in ${regionName}`,
+          subtitle: searchResults.length > 0 ? `Showing ${searchResults.length} movies` : '',
+        };
+      case 'trending':
+        return {
+          title: 'Trending This Week',
+          subtitle: searchResults.length > 0 ? `Showing ${searchResults.length} movies` : '',
+        };
+      case 'popular':
+        return {
+          title: 'Popular Movies',
+          subtitle: searchResults.length > 0 ? `Showing ${searchResults.length} movies` : '',
+        };
+      case 'toprated':
+        return {
+          title: 'Top Rated Movies',
+          subtitle: searchResults.length > 0 ? `Showing ${searchResults.length} movies` : '',
+        };
+      case 'upcoming':
+        return {
+          title: 'Upcoming Movies',
+          subtitle: searchResults.length > 0 ? `Showing ${searchResults.length} movies` : '',
+        };
+      case 'watchlist':
+        return {
+          title: 'My Watchlist',
+          subtitle: `${searchResults.length} saved ${searchResults.length === 1 ? 'movie' : 'movies'}`,
+        };
+      case 'watched':
+        return {
+          title: 'Watched Movies',
+          subtitle: `${searchResults.length} watched ${searchResults.length === 1 ? 'movie' : 'movies'}`,
+        };
+      default:
+        return null;
+    }
+  }, [
+    activeProviders,
+    advancedFilters,
+    regionName,
+    searchCategory,
+    searchResults.length,
+    searchTerm,
+    searchType,
+    surprisePoolOverride,
+  ]);
+
   if (error) {
     return (
       <div className="my-6">
@@ -133,6 +249,20 @@ export function SearchResults() {
     <section id="search-results-section" aria-label="Search results" className="mt-4 pb-16">
       {/* Toolbar for Watchlist & Watched lists */}
       {isLocalLibrary && <WatchlistToolbar />}
+
+      {/* Dynamic Results Heading */}
+      {resultsHeader && (
+        <div className="mb-5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 border-b border-border/60 pb-3">
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground">
+            {resultsHeader.title}
+          </h2>
+          {resultsHeader.subtitle && (
+            <p className="text-xs sm:text-sm font-medium text-muted-foreground">
+              {resultsHeader.subtitle}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Cards Grid */}
       <div
