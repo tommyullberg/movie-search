@@ -1,32 +1,36 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm, useWatch } from 'react-hook-form';
 import {
-  Search,
-  Loader2,
-  TrendingUp,
-  Flame,
-  Star,
-  Calendar,
   Bookmark,
-  Eye,
-  Clapperboard,
-  SlidersHorizontal,
+  Calendar,
   ChevronDown,
+  Clapperboard,
   Dices,
-  Sparkles,
+  Eye,
+  Flame,
+  Loader2,
+  Search,
+  SlidersHorizontal,
+  Star,
+  TrendingUp,
 } from 'lucide-react';
 import { useSearchContext } from '../../contexts/SearchContext';
-import { useWatchlist } from '../../contexts/WatchlistContext';
 import { useSettings } from '../../contexts/SettingsContext';
-import { DEFAULT_ADVANCED_FILTERS, type SearchType } from '../../schemas/search.schema';
-import { tmdbKeys } from '../../hooks/query-keys';
-import { queryClient } from '../../lib/query-client';
-import { unwrapApiResponse } from '../../services/api-client';
-import { fetchSearchResults } from '../../services/tmdb.service';
-import { SearchResult } from '../../types';
-import { Input } from '../ui/input';
-import { Button } from '../ui/button';
-import { SurprisePickerModal } from '../surprise';
+import { useWatchlist } from '../../contexts/WatchlistContext';
+import { useMovieSearch } from '../../hooks';
+import {
+  DEFAULT_ADVANCED_FILTERS,
+  hasActiveAdvancedFilters,
+  searchFormSchema,
+  type SearchCategory,
+  type SearchFormValues,
+} from '../../schemas/search.schema';
+import type { SearchResult } from '../../types';
 import { CategoryPill } from '../buttons/CategoryPill';
+import { SurprisePickerModal } from '../surprise';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
 import { AdvancedFiltersPanel } from './AdvancedFiltersPanel';
 
 const CATEGORIES = [
@@ -44,51 +48,123 @@ export function SearchForm() {
     searchType,
     isAdvancedOpen,
     advancedFilters,
-    isLoading,
-    searchResults,
-    highlightedMovieId,
     updateHighlightedMovieId,
+    setSurprisePoolOverride,
     openMovieDetailDirect,
-    updateSearchCategory,
-    updateSearchTerm,
-    updateSearchType,
     updateIsAdvancedOpen,
-    updateAdvancedFilters,
-    updateSearchResults,
-    updateIsLoading,
-    updateError,
-    updatePage,
-    updateTotalPages,
+    applySearchState,
   } = useSearchContext();
 
-  const { watchlist, watchedList, getSortedList, librarySort } = useWatchlist();
+  const { watchlist, watchedList } = useWatchlist();
   const { region } = useSettings();
-
   const [isSurpriseModalOpen, setIsSurpriseModalOpen] = useState(false);
 
-  // Keep watchlist or watched results live and sorted if user is viewing that category
-  useEffect(() => {
-    if (searchCategory === 'watchlist') {
-      updateSearchResults(getSortedList('watchlist'));
-    } else if (searchCategory === 'watched') {
-      updateSearchResults(getSortedList('watched'));
-    }
-  }, [watchlist, watchedList, searchCategory, librarySort]);
+  const { isFetching: isQueryFetching } = useMovieSearch({
+    searchTerm,
+    searchCategory,
+    searchType,
+    advancedFilters,
+    region,
+  });
 
-  // Re-fetch when region changes if currently viewing In Theaters or using watch provider filter
+  const {
+    register,
+    handleSubmit,
+    reset,
+    control,
+    formState: { errors },
+  } = useForm<SearchFormValues>({
+    resolver: zodResolver(searchFormSchema),
+    defaultValues: {
+      searchTerm,
+      searchType,
+      genre: advancedFilters.genre,
+      year: advancedFilters.year,
+      minRating: advancedFilters.minRating,
+      sortBy: advancedFilters.sortBy,
+      watchProvider: advancedFilters.watchProvider,
+    },
+  });
+
+  // Synchronize React Hook Form fields whenever URL query state changes
   useEffect(() => {
-    if (searchCategory === 'nowplaying') {
-      runSearch('', 'nowplaying');
-    } else if (isAdvancedOpen && advancedFilters.watchProvider) {
-      runSearch(searchTerm, searchCategory);
+    reset({
+      searchTerm,
+      searchType,
+      genre: advancedFilters.genre,
+      year: advancedFilters.year,
+      minRating: advancedFilters.minRating,
+      sortBy: advancedFilters.sortBy,
+      watchProvider: advancedFilters.watchProvider,
+    });
+  }, [searchTerm, searchType, advancedFilters, reset]);
+
+  const watchedValues = useWatch({ control });
+  const activeSearchType = watchedValues.searchType ?? searchType;
+  const currentTerm = watchedValues.searchTerm ?? '';
+  const hasFormFilters = hasActiveAdvancedFilters({
+    genre: watchedValues.genre,
+    year: watchedValues.year,
+    minRating: watchedValues.minRating,
+    sortBy: watchedValues.sortBy,
+    watchProvider: watchedValues.watchProvider,
+  });
+
+  const scrollToResults = () => {
+    const resultsElement = document.getElementById('search-results-section');
+    if (resultsElement) {
+      const rect = resultsElement.getBoundingClientRect();
+      if (rect.top < 0) {
+        resultsElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
-  }, [region]);
+  };
+
+  const onSubmit = (values: SearchFormValues) => {
+    const trimmed = values.searchTerm.trim();
+    const filters = {
+      genre: values.genre,
+      year: values.year,
+      minRating: Number.isFinite(values.minRating) ? values.minRating : 0,
+      sortBy: values.sortBy,
+      watchProvider: values.watchProvider,
+    };
+
+    if (!trimmed && !hasActiveAdvancedFilters(filters) && !isAdvancedOpen) {
+      return;
+    }
+
+    scrollToResults();
+    applySearchState({
+      searchTerm: trimmed,
+      searchType: values.searchType,
+      searchCategory: '',
+      advancedFilters: filters,
+    });
+  };
+
+  const handleCategoryClick = (category: SearchCategory) => {
+    scrollToResults();
+    applySearchState({
+      searchCategory: category,
+      searchTerm: '',
+      searchType: 'movie',
+      advancedFilters: { ...DEFAULT_ADVANCED_FILTERS },
+    });
+  };
+
+  const handleResetFilters = () => {
+    applySearchState({
+      searchTerm: currentTerm.trim(),
+      searchType: activeSearchType,
+      searchCategory: '',
+      advancedFilters: { ...DEFAULT_ADVANCED_FILTERS },
+    });
+  };
 
   const handleSelectWinner = (movie: SearchResult, pool: SearchResult[]) => {
     const uniquePool = Array.from(new Map(pool.map((m) => [m.id, m])).values());
-    if (searchResults.length === 0 || !searchResults.some((m) => m.id === movie.id)) {
-      updateSearchResults(uniquePool);
-    }
+    setSurprisePoolOverride(uniquePool);
     updateHighlightedMovieId(movie.id);
 
     setTimeout(() => {
@@ -99,107 +175,8 @@ export function SearchForm() {
     }, 150);
   };
 
-  const runSearch = async (
-    term: string,
-    category: string,
-    sType: SearchType = searchType
-  ) => {
-    updateIsLoading(true);
-    updateError(null);
-    updateSearchResults([]); // Clear old results to show skeleton
-    updatePage(1); // Reset page on new search
-    const activeFilters = isAdvancedOpen ? advancedFilters : undefined;
-    try {
-      const data = await queryClient.fetchQuery({
-        queryKey: [
-          ...tmdbKeys.search({
-            searchTerm: term.trim(),
-            searchCategory: category,
-            searchType: sType,
-            advancedFilters: activeFilters,
-            region,
-          }),
-          1,
-        ],
-        queryFn: async ({ signal }) =>
-          unwrapApiResponse(
-            await fetchSearchResults(
-              {
-                searchTerm: term,
-                searchCategory: category,
-                page: 1,
-                searchType: sType,
-                advancedFilters: activeFilters,
-                region,
-              },
-              signal
-            )
-          ),
-      });
-      updateSearchResults(data.results);
-      updateTotalPages(data.totalPages);
-    } catch (err) {
-      updateError(err instanceof Error ? err.message : 'Could not fetch search results.');
-    }
-    updateIsLoading(false);
-  };
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    updateSearchTerm(e.target.value);
-    updateSearchCategory('');
-  };
-
-  const scrollToResults = () => {
-    // Only scroll if user has scrolled down past the search categories
-    const resultsElement = document.getElementById('search-results-section');
-    if (resultsElement) {
-      const rect = resultsElement.getBoundingClientRect();
-      if (rect.top < 0) {
-        resultsElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }
-  };
-
-  const handleCategoryClick = async (category: string) => {
-    updateSearchCategory(category);
-    updateSearchTerm('');
-    scrollToResults();
-    await runSearch('', category);
-  };
-
-  const handleWatchlistClick = () => {
-    updateSearchCategory('watchlist');
-    updateSearchTerm('');
-    updateError(null);
-    updateSearchResults(getSortedList('watchlist'));
-    updateTotalPages(1);
-    updatePage(1);
-    scrollToResults();
-  };
-
-  const handleWatchedClick = () => {
-    updateSearchCategory('watched');
-    updateSearchTerm('');
-    updateError(null);
-    updateSearchResults(getSortedList('watched'));
-    updateTotalPages(1);
-    updatePage(1);
-    scrollToResults();
-  };
-
-  const handleSearch = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!searchTerm.trim() && !isAdvancedOpen) return;
-    scrollToResults();
-    await runSearch(searchTerm, searchCategory);
-  };
-
-  const handleResetFilters = () => {
-    updateAdvancedFilters({ ...DEFAULT_ADVANCED_FILTERS });
-    if (!searchTerm.trim() && !searchCategory) {
-      void runSearch('', '', searchType);
-    }
-  };
+  const surpriseInitialSource =
+    searchCategory || (advancedFilters.genre ? `genre_${advancedFilters.genre}` : 'trending');
 
   return (
     <section aria-labelledby="search-section-title" className="mb-8 pt-4">
@@ -214,34 +191,42 @@ export function SearchForm() {
           Search millions of titles, explore trending releases, and check out top-rated movies.
         </p>
 
-        <form onSubmit={handleSearch} role="search" aria-label="Movie search" className="mb-6">
+        <form
+          onSubmit={(event) => {
+            void handleSubmit(onSubmit)(event);
+          }}
+          role="search"
+          aria-label="Movie search"
+          className="mb-6"
+        >
           <div className="relative flex flex-col sm:flex-row sm:items-center shadow-md rounded-2xl sm:rounded-xl bg-card border border-border focus-within:ring-2 focus-within:ring-primary focus-within:border-primary transition-all overflow-hidden sm:overflow-visible">
-            {/* Top Row on mobile (< sm) / Middle Item on desktop (>= sm): Search Icon + Input */}
+            {/* Search Icon + Input */}
             <div className="flex items-center w-full px-3 py-1 sm:p-0 sm:flex-1 sm:min-w-0 sm:order-2">
-              <Search className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground pointer-events-none shrink-0 mr-2 sm:mr-0 sm:ml-3 sm:hidden md:block" aria-hidden="true" />
+              <Search
+                className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground pointer-events-none shrink-0 mr-2 sm:mr-0 sm:ml-3 sm:hidden md:block"
+                aria-hidden="true"
+              />
               <Input
                 id="movie-search-input"
                 type="search"
                 placeholder={
-                  searchType === 'person'
+                  activeSearchType === 'person'
                     ? 'Search actors or directors (e.g. Nolan, DiCaprio)...'
-                    : searchType === 'keyword'
-                    ? 'Search by theme (e.g. space, zombie, superhero)...'
-                    : 'Search by title, director, or keyword...'
+                    : activeSearchType === 'keyword'
+                      ? 'Search by theme (e.g. space, zombie, superhero)...'
+                      : 'Search by title, director, or keyword...'
                 }
-                value={searchTerm}
-                onChange={handleInputChange}
-                disabled={isLoading}
+                {...register('searchTerm')}
+                aria-invalid={Boolean(errors.searchTerm)}
                 className="h-11 sm:h-14 border-0 bg-transparent backdrop-blur-none text-sm md:text-base focus-visible:ring-0 shadow-none px-1 sm:px-3 text-foreground placeholder:text-muted-foreground flex-1 min-w-0"
               />
             </div>
 
-            {/* Subtle Divider between Row 1 and Row 2 on mobile (< sm) */}
+            {/* Subtle Divider on mobile */}
             <div className="h-px w-full bg-border/60 sm:hidden" aria-hidden="true" />
 
-            {/* Bottom Row on mobile (< sm) / Direct flex children via sm:contents on desktop (>= sm) */}
+            {/* Search Type Dropdown + Action Buttons */}
             <div className="flex items-center justify-between w-full px-2.5 py-1.5 sm:p-0 sm:w-auto sm:contents">
-              {/* Integrated Search Type Dropdown: Left on mobile / Far-left (order-1) on desktop */}
               <div className="relative shrink-0 flex items-center sm:order-1">
                 <label htmlFor="search-type-select" className="sr-only">
                   Select search type
@@ -249,8 +234,7 @@ export function SearchForm() {
                 <select
                   id="search-type-select"
                   aria-label="Search type"
-                  value={searchType}
-                  onChange={(e) => updateSearchType(e.target.value as SearchType)}
+                  {...register('searchType')}
                   className="h-9 sm:h-14 pl-2.5 sm:pl-3.5 pr-6 sm:pr-7 bg-muted/40 sm:bg-transparent text-xs md:text-sm font-bold text-foreground focus:outline-none appearance-none rounded-lg sm:rounded-none sm:rounded-l-xl sm:border-r sm:border-border hover:bg-muted/60 sm:hover:bg-muted/50 transition-colors cursor-pointer"
                 >
                   <option value="movie" className="bg-popover text-popover-foreground">
@@ -263,12 +247,13 @@ export function SearchForm() {
                     Keywords
                   </option>
                 </select>
-                <ChevronDown className="absolute right-1.5 sm:right-2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" aria-hidden="true" />
+                <ChevronDown
+                  className="absolute right-1.5 sm:right-2 h-3.5 w-3.5 text-muted-foreground pointer-events-none"
+                  aria-hidden="true"
+                />
               </div>
 
-              {/* Action buttons: Right on mobile / Far-right (order-3) on desktop */}
               <div className="flex items-center gap-1.5 sm:gap-0 sm:order-3 shrink-0">
-                {/* Advanced Filters Toggle Button */}
                 <Button
                   type="button"
                   variant="ghost"
@@ -287,14 +272,13 @@ export function SearchForm() {
                   <span className="hidden md:inline text-xs font-bold">Filters</span>
                 </Button>
 
-                {/* Search Submit Button */}
                 <Button
                   type="submit"
-                  disabled={isLoading || (!searchTerm.trim() && !isAdvancedOpen)}
-                  aria-label={isLoading ? 'Searching...' : 'Submit movie search'}
+                  disabled={isQueryFetching || (!currentTerm.trim() && !isAdvancedOpen)}
+                  aria-label={isQueryFetching ? 'Searching...' : 'Submit movie search'}
                   className="relative z-10 h-9 sm:h-10 px-4 md:px-5 sm:mr-2 rounded-lg font-bold shrink-0 shadow-sm focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-card"
                 >
-                  {isLoading ? (
+                  {isQueryFetching ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
                     'Search'
@@ -304,40 +288,55 @@ export function SearchForm() {
             </div>
           </div>
 
+          {errors.searchTerm && (
+            <p role="alert" className="mt-2 text-xs font-medium text-destructive text-left px-1">
+              {errors.searchTerm.message}
+            </p>
+          )}
+
           {/* Persistent Expandable Advanced Discover & Filters Panel */}
           <AdvancedFiltersPanel
             isOpen={isAdvancedOpen}
-            onApply={() => runSearch(searchTerm, '')}
+            register={register}
+            hasActiveFilters={hasFormFilters}
             onReset={handleResetFilters}
           />
         </form>
 
         {/* Discovery Categories Row */}
-        <div role="group" aria-label="Quick movie categories" className="mt-3 flex flex-wrap items-center justify-center gap-2">
+        <div
+          role="group"
+          aria-label="Quick movie categories"
+          className="mt-3 flex flex-wrap items-center justify-center gap-2"
+        >
           {CATEGORIES.map(({ key, label, icon: Icon }) => (
             <CategoryPill
               key={key}
               label={label}
               icon={Icon}
               isActive={searchCategory === key}
-              disabled={isLoading}
+              disabled={isQueryFetching}
               aria-label={`Show ${label} movies`}
               onClick={() => handleCategoryClick(key)}
             />
           ))}
         </div>
 
-        {/* Dedicated Library Row: Watchlist and Watched */}
-        <div role="group" aria-label="Personal movie lists" className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5">
+        {/* Dedicated Library Row: Watchlist, Watched and Surprise Me */}
+        <div
+          role="group"
+          aria-label="Personal movie lists"
+          className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5"
+        >
           <CategoryPill
             label="Watchlist"
             icon={Bookmark}
             isActive={searchCategory === 'watchlist'}
             activeVariant="amber"
             count={watchlist.length}
-            disabled={isLoading}
+            disabled={isQueryFetching}
             aria-label={`Show Watchlist, ${watchlist.length} saved movies`}
-            onClick={handleWatchlistClick}
+            onClick={() => handleCategoryClick('watchlist')}
           />
 
           <CategoryPill
@@ -346,16 +345,16 @@ export function SearchForm() {
             isActive={searchCategory === 'watched'}
             activeVariant="emerald"
             count={watchedList.length}
-            disabled={isLoading}
+            disabled={isQueryFetching}
             aria-label={`Show Watched movies, ${watchedList.length} movies watched`}
-            onClick={handleWatchedClick}
+            onClick={() => handleCategoryClick('watched')}
           />
 
           <CategoryPill
             label="Surprise Me"
             icon={Dices}
             isActive={isSurpriseModalOpen}
-            disabled={isLoading}
+            disabled={isQueryFetching}
             aria-label="Pick a random movie from top 50 with animated card reel"
             onClick={() => setIsSurpriseModalOpen(true)}
           />
@@ -367,7 +366,7 @@ export function SearchForm() {
           onClose={() => setIsSurpriseModalOpen(false)}
           watchlist={watchlist}
           watchedList={watchedList}
-          initialSource={searchCategory || 'trending'}
+          initialSource={surpriseInitialSource}
           onSelectWinner={handleSelectWinner}
           onOpenDetails={(movieId, title) => openMovieDetailDirect(movieId, title)}
         />

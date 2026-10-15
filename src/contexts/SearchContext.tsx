@@ -1,23 +1,16 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { SearchResult, MovieDetails, PersonDetails } from '../types';
-import type { AdvancedFilterOptions, SearchType } from '../schemas/search.schema';
-import { tmdbKeys } from '../hooks/query-keys';
-import { queryClient } from '../lib/query-client';
-import { unwrapApiResponse } from '../services/api-client';
-import { getMovieById } from '../services/tmdb.service';
-
-async function fetchCachedMovieById(movieId: number): Promise<MovieDetails | null> {
-  try {
-    return await queryClient.fetchQuery({
-      queryKey: tmdbKeys.movie(movieId),
-      queryFn: async ({ signal }) => unwrapApiResponse(await getMovieById(movieId, signal)),
-    });
-  } catch (err) {
-    console.error('Error fetching movie details:', err);
-    return null;
-  }
-}
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  DEFAULT_ADVANCED_FILTERS,
+  buildSearchParamsForUrl,
+  hasActiveAdvancedFilters,
+  parseSearchParamsFromUrl,
+  type AdvancedFilterOptions,
+  type ParsedSearchUrlState,
+  type SearchCategory,
+  type SearchType,
+} from '../schemas/search.schema';
+import type { SearchResult } from '../types';
 
 export interface DetailHistoryItem {
   type: 'movie' | 'person';
@@ -26,406 +19,228 @@ export interface DetailHistoryItem {
 }
 
 interface SearchContextData {
-  searchCategory: string;
+  searchCategory: SearchCategory;
   searchTerm: string;
   searchType: SearchType;
   isAdvancedOpen: boolean;
-  advancedFilters: AdvancedFilterOptions;
-  searchResults: SearchResult[];
-  isLoading: boolean;
-  isFetchingMore: boolean;
-  page: number;
-  totalPages: number;
-  error: string | null;
-  selectedMovieId: number;
-  movieData: MovieDetails | null;
-  selectedPersonId: number;
-  personData: PersonDetails | null;
+  advancedFilters: Required<AdvancedFilterOptions>;
   detailHistory: DetailHistoryItem[];
   highlightedMovieId: number;
+  surprisePoolOverride: SearchResult[] | null;
+  lastSearchUrl: string;
   updateHighlightedMovieId: (id: number) => void;
-  openMovieDetailDirect: (movieId: number, title?: string) => Promise<void>;
-  openPersonDetailDirect: (personId: number, name?: string) => void;
-  navigateToMovie: (movieId: number, title?: string) => Promise<void>;
-  navigateToPerson: (personId: number, name?: string) => void;
-  goBackDetail: () => Promise<void>;
-  closeAllDetails: () => void;
-  updateSearchCategory: (category: string) => void;
-  updateSearchTerm: (term: string) => void;
-  updateSearchType: (type: SearchType) => void;
+  setSurprisePoolOverride: (pool: SearchResult[] | null) => void;
   updateIsAdvancedOpen: (open: boolean) => void;
-  updateAdvancedFilters: (filters: AdvancedFilterOptions | ((prev: AdvancedFilterOptions) => AdvancedFilterOptions)) => void;
-  updateSearchResults: (results: SearchResult[]) => void;
-  appendSearchResults: (results: SearchResult[]) => void;
-  updateIsLoading: (loading: boolean) => void;
-  updateIsFetchingMore: (loading: boolean) => void;
-  updatePage: (page: number) => void;
-  updateTotalPages: (total: number) => void;
-  updateError: (error: string | null) => void;
-  updateSelectedMovieId: (id: number) => void;
-  updateMovieData: (data: MovieDetails | null) => void;
-  updateSelectedPersonId: (id: number) => void;
-  updatePersonData: (data: PersonDetails | null) => void;
+  applySearchState: (next: Partial<ParsedSearchUrlState>) => void;
+  resetSearchState: () => void;
+  openMovieDetailDirect: (movieId: number, title?: string) => void;
+  openPersonDetailDirect: (personId: number, name?: string) => void;
+  navigateToMovie: (movieId: number, title?: string) => void;
+  navigateToPerson: (personId: number, name?: string) => void;
+  goBackDetail: () => void;
+  goBackToSearch: () => void;
+  recordCurrentDetailTitle: (type: 'movie' | 'person', id: number, title: string) => void;
 }
 
-const SearchContext = createContext<SearchContextData>({
-  searchCategory: '',
-  searchTerm: '',
-  searchType: 'movie',
-  isAdvancedOpen: false,
-  advancedFilters: {},
-  searchResults: [],
-  isLoading: false,
-  isFetchingMore: false,
-  page: 1,
-  totalPages: 0,
-  error: null,
-  selectedMovieId: 0,
-  movieData: null,
-  selectedPersonId: 0,
-  personData: null,
-  detailHistory: [],
-  highlightedMovieId: 0,
-  updateHighlightedMovieId: () => {},
-  openMovieDetailDirect: async () => {},
-  openPersonDetailDirect: () => {},
-  navigateToMovie: async () => {},
-  navigateToPerson: () => {},
-  goBackDetail: async () => {},
-  closeAllDetails: () => {},
-  updateSearchCategory: () => {},
-  updateSearchTerm: () => {},
-  updateSearchType: () => {},
-  updateIsAdvancedOpen: () => {},
-  updateAdvancedFilters: () => {},
-  updateSearchResults: () => {},
-  appendSearchResults: () => {},
-  updateIsLoading: () => {},
-  updateIsFetchingMore: () => {},
-  updatePage: () => {},
-  updateTotalPages: () => {},
-  updateError: () => {},
-  updateSelectedMovieId: () => {},
-  updateMovieData: () => {},
-  updateSelectedPersonId: () => {},
-  updatePersonData: () => {}
-});
-
-export function useSearchContext() {
-  return useContext(SearchContext);
-}
+const SearchContext = createContext<SearchContextData | undefined>(undefined);
 
 interface SearchProviderProps {
   children: React.ReactNode;
 }
 
 export function SearchContextProvider({ children }: SearchProviderProps) {
-  const [searchCategory, setSearchCategory] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [searchType, setSearchType] = useState<SearchType>('movie');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const parsedUrlState = useMemo(() => parseSearchParamsFromUrl(searchParams), [searchParams]);
+
   const [isAdvancedOpen, setIsAdvancedOpen] = useState<boolean>(() => {
-    return localStorage.getItem('movie-search-advanced-open') === 'true';
+    const saved = localStorage.getItem('movie-search-advanced-open') === 'true';
+    return saved || hasActiveAdvancedFilters(parsedUrlState.advancedFilters);
   });
-  const [advancedFilters, setAdvancedFilters] = useState<AdvancedFilterOptions>({
-    genre: '',
-    year: '',
-    minRating: 0,
-    sortBy: 'popularity.desc',
-    watchProvider: '',
-  });
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isFetchingMore, setIsFetchingMore] = useState(false);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedMovieId, setSelectedMovieId] = useState<number>(0);
-  const [movieData, setMovieData] = useState<MovieDetails | null>(null);
-  const [selectedPersonId, setSelectedPersonId] = useState<number>(0);
-  const [personData, setPersonData] = useState<PersonDetails | null>(null);
   const [detailHistory, setDetailHistory] = useState<DetailHistoryItem[]>([]);
   const [highlightedMovieId, setHighlightedMovieId] = useState<number>(0);
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [surprisePoolOverride, setSurprisePoolOverride] = useState<SearchResult[] | null>(null);
+  const [lastSearchUrl, setLastSearchUrl] = useState<string>('/');
 
-  // Synchronize URL query parameters with active detail view on initial load and browser history changes
+  // Remember last search URL when browsing the home route
   useEffect(() => {
-    const movieParam = searchParams.get('movie');
-    const personParam = searchParams.get('person');
-
-    if (movieParam) {
-      const movieId = Number(movieParam);
-      if (!isNaN(movieId) && movieId > 0 && movieId !== selectedMovieId) {
-        setSelectedPersonId(0);
-        setPersonData(null);
-        setSelectedMovieId(movieId);
-        setDetailHistory((prev) => {
-          if (prev.length === 0 || prev[prev.length - 1].id !== movieId) {
-            return [{ type: 'movie', id: movieId, title: '' }];
-          }
-          return prev;
-        });
-        void fetchCachedMovieById(movieId)
-          .then((data) => {
-            setMovieData(data);
-            if (data?.title) {
-              setDetailHistory((prev) => {
-                if (prev.length === 0) return [{ type: 'movie', id: movieId, title: data.title }];
-                const last = prev[prev.length - 1];
-                if (last.type === 'movie' && last.id === movieId && !last.title) {
-                  const updated = [...prev];
-                  updated[updated.length - 1] = { ...last, title: data.title };
-                  return updated;
-                }
-                return prev;
-              });
-            }
-          });
-      }
-    } else if (personParam) {
-      const personId = Number(personParam);
-      if (!isNaN(personId) && personId > 0 && personId !== selectedPersonId) {
-        setSelectedMovieId(0);
-        setMovieData(null);
-        setSelectedPersonId(personId);
-        setDetailHistory((prev) => {
-          if (prev.length === 0 || prev[prev.length - 1].id !== personId) {
-            return [{ type: 'person', id: personId, title: '' }];
-          }
-          return prev;
-        });
-      }
-    } else {
-      // Neither movie nor person present in URL query: if details modal was open, close it
-      if (selectedMovieId > 0 || selectedPersonId > 0) {
-        setSelectedMovieId(0);
-        setMovieData(null);
-        setSelectedPersonId(0);
-        setPersonData(null);
-        setDetailHistory([]);
-      }
+    if (location.pathname === '/') {
+      const nextUrl = location.search ? `/${location.search}` : '/';
+      setLastSearchUrl(nextUrl);
     }
-  }, [searchParams]);
+  }, [location.pathname, location.search]);
 
-  const handleUpdateIsAdvancedOpen = (open: boolean) => {
+  // Ensure advanced panel opens automatically if a bookmarked URL includes active filters
+  useEffect(() => {
+    if (hasActiveAdvancedFilters(parsedUrlState.advancedFilters)) {
+      setIsAdvancedOpen(true);
+    }
+  }, [parsedUrlState.advancedFilters]);
+
+  const updateIsAdvancedOpen = useCallback((open: boolean) => {
     setIsAdvancedOpen(open);
     try {
       localStorage.setItem('movie-search-advanced-open', String(open));
     } catch (e) {
       console.warn('Could not save advanced search state to localStorage', e);
     }
-  };
+  }, []);
 
-  const appendSearchResults = (results: SearchResult[] = []) => {
-    setSearchResults(prev => {
-      const existingIds = new Set(prev.map(r => r.id));
-      const newResults = (results || []).filter(r => !existingIds.has(r.id));
-      return [...prev, ...newResults];
-    });
-  };
+  const applySearchState = useCallback(
+    (next: Partial<ParsedSearchUrlState>) => {
+      setSurprisePoolOverride(null);
+      const merged: ParsedSearchUrlState = {
+        searchTerm: next.searchTerm !== undefined ? next.searchTerm : parsedUrlState.searchTerm,
+        searchType: next.searchType !== undefined ? next.searchType : parsedUrlState.searchType,
+        searchCategory:
+          next.searchCategory !== undefined ? next.searchCategory : parsedUrlState.searchCategory,
+        advancedFilters:
+          next.advancedFilters !== undefined
+            ? { ...DEFAULT_ADVANCED_FILTERS, ...next.advancedFilters }
+            : parsedUrlState.advancedFilters,
+      };
 
-  const closeAllDetails = () => {
-    setDetailHistory([]);
-    setSelectedMovieId(0);
-    setMovieData(null);
-    setSelectedPersonId(0);
-    setPersonData(null);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.delete('movie');
-      next.delete('person');
-      return next;
-    });
-  };
-
-  const openMovieDetailDirect = async (movieId: number, title?: string) => {
-    setSelectedPersonId(0);
-    setPersonData(null);
-    setSelectedMovieId(movieId);
-    setDetailHistory([{ type: 'movie', id: movieId, title: title || '' }]);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('movie', String(movieId));
-      next.delete('person');
-      return next;
-    });
-    try {
-      const data = await fetchCachedMovieById(movieId);
-      setMovieData(data);
-      if (data?.title) {
-        setDetailHistory([{ type: 'movie', id: movieId, title: data.title }]);
+      const nextParams = buildSearchParamsForUrl(merged);
+      if (location.pathname === '/') {
+        setSearchParams(nextParams);
+      } else {
+        const queryString = nextParams.toString();
+        void navigate(queryString ? `/?${queryString}` : '/');
       }
-    } catch (err) {
-      console.error('Error in openMovieDetailDirect:', err);
-    }
-  };
-
-  const openPersonDetailDirect = (personId: number, name?: string) => {
-    setSelectedMovieId(0);
-    setMovieData(null);
-    setSelectedPersonId(personId);
-    setDetailHistory([{ type: 'person', id: personId, title: name || '' }]);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('person', String(personId));
-      next.delete('movie');
-      return next;
-    });
-  };
-
-  const navigateToMovie = async (movieId: number, title?: string) => {
-    setSelectedPersonId(0);
-    setPersonData(null);
-    setSelectedMovieId(movieId);
-    setDetailHistory(prev => [...prev, { type: 'movie', id: movieId, title: title || '' }]);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('movie', String(movieId));
-      next.delete('person');
-      return next;
-    });
-    try {
-      const data = await fetchCachedMovieById(movieId);
-      setMovieData(data);
-      if (data?.title) {
-        setDetailHistory(prev => {
-          if (prev.length === 0) return prev;
-          const updated = [...prev];
-          const lastIdx = updated.length - 1;
-          if (updated[lastIdx].type === 'movie' && updated[lastIdx].id === movieId) {
-            updated[lastIdx] = { ...updated[lastIdx], title: data.title };
-          }
-          return updated;
-        });
-      }
-    } catch (err) {
-      console.error('Error in navigateToMovie:', err);
-    }
-  };
-
-  const navigateToPerson = (personId: number, name?: string) => {
-    setSelectedMovieId(0);
-    setMovieData(null);
-    setSelectedPersonId(personId);
-    setDetailHistory(prev => [...prev, { type: 'person', id: personId, title: name || '' }]);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('person', String(personId));
-      next.delete('movie');
-      return next;
-    });
-  };
-
-  const goBackDetail = async () => {
-    if (detailHistory.length <= 1) return;
-    const newHistory = detailHistory.slice(0, -1);
-    const target = newHistory[newHistory.length - 1];
-    setDetailHistory(newHistory);
-
-    if (target.type === 'movie') {
-      setSelectedPersonId(0);
-      setPersonData(null);
-      setSelectedMovieId(target.id);
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('movie', String(target.id));
-        next.delete('person');
-        return next;
-      });
-      try {
-        const data = await fetchCachedMovieById(target.id);
-        setMovieData(data);
-      } catch (err) {
-        console.error('Error navigating back to movie:', err);
-      }
-    } else {
-      setSelectedMovieId(0);
-      setMovieData(null);
-      setSelectedPersonId(target.id);
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('person', String(target.id));
-        next.delete('movie');
-        return next;
-      });
-    }
-  };
-
-  const handleUpdateMovieData = (data: MovieDetails | null) => {
-    setMovieData(data);
-    if (data?.title) {
-      setDetailHistory(prev => {
-        if (prev.length === 0) return prev;
-        const updated = [...prev];
-        const lastIdx = updated.length - 1;
-        if (updated[lastIdx].type === 'movie' && updated[lastIdx].id === data.id && !updated[lastIdx].title) {
-          updated[lastIdx] = { ...updated[lastIdx], title: data.title };
-        }
-        return updated;
-      });
-    }
-  };
-
-  const handleUpdatePersonData = (data: PersonDetails | null) => {
-    setPersonData(data);
-    if (data?.name) {
-      setDetailHistory(prev => {
-        if (prev.length === 0) return prev;
-        const updated = [...prev];
-        const lastIdx = updated.length - 1;
-        if (updated[lastIdx].type === 'person' && updated[lastIdx].id === data.id && !updated[lastIdx].title) {
-          updated[lastIdx] = { ...updated[lastIdx], title: data.name };
-        }
-        return updated;
-      });
-    }
-  };
-
-  const contextValue: SearchContextData = {
-    searchCategory,
-    searchTerm,
-    searchType,
-    isAdvancedOpen,
-    advancedFilters,
-    searchResults,
-    isLoading,
-    isFetchingMore,
-    page,
-    totalPages,
-    error,
-    selectedMovieId,
-    movieData,
-    selectedPersonId,
-    personData,
-    detailHistory,
-    highlightedMovieId,
-    updateHighlightedMovieId: setHighlightedMovieId,
-    openMovieDetailDirect,
-    openPersonDetailDirect,
-    navigateToMovie,
-    navigateToPerson,
-    goBackDetail,
-    closeAllDetails,
-    updateSearchCategory: setSearchCategory,
-    updateSearchTerm: setSearchTerm,
-    updateSearchType: setSearchType,
-    updateIsAdvancedOpen: handleUpdateIsAdvancedOpen,
-    updateAdvancedFilters: setAdvancedFilters,
-    updateSearchResults: setSearchResults,
-    appendSearchResults,
-    updateIsLoading: setIsLoading,
-    updateIsFetchingMore: setIsFetchingMore,
-    updatePage: setPage,
-    updateTotalPages: setTotalPages,
-    updateError: setError,
-    updateSelectedMovieId: setSelectedMovieId,
-    updateMovieData: handleUpdateMovieData,
-    updateSelectedPersonId: setSelectedPersonId,
-    updatePersonData: handleUpdatePersonData,
-  };
-
-  return (
-    <SearchContext.Provider value={contextValue}>
-      {children}
-    </SearchContext.Provider>
+    },
+    [location.pathname, navigate, parsedUrlState, setSearchParams]
   );
+
+  const resetSearchState = useCallback(() => {
+    setSurprisePoolOverride(null);
+    if (location.pathname === '/') {
+      setSearchParams(new URLSearchParams());
+    } else {
+      void navigate('/');
+    }
+  }, [location.pathname, navigate, setSearchParams]);
+
+  const openMovieDetailDirect = useCallback(
+    (movieId: number, title?: string) => {
+      setDetailHistory([{ type: 'movie', id: movieId, title: title ?? '' }]);
+      void navigate(`/movie/${movieId}`);
+    },
+    [navigate]
+  );
+
+  const openPersonDetailDirect = useCallback(
+    (personId: number, name?: string) => {
+      setDetailHistory([{ type: 'person', id: personId, title: name ?? '' }]);
+      void navigate(`/person/${personId}`);
+    },
+    [navigate]
+  );
+
+  const navigateToMovie = useCallback(
+    (movieId: number, title?: string) => {
+      setDetailHistory((prev) => [...prev, { type: 'movie', id: movieId, title: title ?? '' }]);
+      void navigate(`/movie/${movieId}`);
+    },
+    [navigate]
+  );
+
+  const navigateToPerson = useCallback(
+    (personId: number, name?: string) => {
+      setDetailHistory((prev) => [...prev, { type: 'person', id: personId, title: name ?? '' }]);
+      void navigate(`/person/${personId}`);
+    },
+    [navigate]
+  );
+
+  const goBackDetail = useCallback(() => {
+    if (detailHistory.length > 1) {
+      const nextHistory = detailHistory.slice(0, -1);
+      const target = nextHistory[nextHistory.length - 1];
+      setDetailHistory(nextHistory);
+      void navigate(target.type === 'movie' ? `/movie/${target.id}` : `/person/${target.id}`);
+      return;
+    }
+    setDetailHistory([]);
+    void navigate(lastSearchUrl);
+  }, [detailHistory, lastSearchUrl, navigate]);
+
+  const goBackToSearch = useCallback(() => {
+    setDetailHistory([]);
+    void navigate(lastSearchUrl);
+  }, [lastSearchUrl, navigate]);
+
+  const recordCurrentDetailTitle = useCallback(
+    (type: 'movie' | 'person', id: number, title: string) => {
+      if (!title) return;
+      setDetailHistory((prev) => {
+        if (prev.length === 0) {
+          return [{ type, id, title }];
+        }
+        const last = prev[prev.length - 1];
+        if (last.type === type && last.id === id && last.title !== title) {
+          const updated = [...prev];
+          updated[updated.length - 1] = { ...last, title };
+          return updated;
+        }
+        return prev;
+      });
+    },
+    []
+  );
+
+  const contextValue = useMemo<SearchContextData>(
+    () => ({
+      searchCategory: parsedUrlState.searchCategory,
+      searchTerm: parsedUrlState.searchTerm,
+      searchType: parsedUrlState.searchType,
+      isAdvancedOpen,
+      advancedFilters: parsedUrlState.advancedFilters,
+      detailHistory,
+      highlightedMovieId,
+      surprisePoolOverride,
+      lastSearchUrl,
+      updateHighlightedMovieId: setHighlightedMovieId,
+      setSurprisePoolOverride,
+      updateIsAdvancedOpen,
+      applySearchState,
+      resetSearchState,
+      openMovieDetailDirect,
+      openPersonDetailDirect,
+      navigateToMovie,
+      navigateToPerson,
+      goBackDetail,
+      goBackToSearch,
+      recordCurrentDetailTitle,
+    }),
+    [
+      parsedUrlState,
+      isAdvancedOpen,
+      detailHistory,
+      highlightedMovieId,
+      surprisePoolOverride,
+      lastSearchUrl,
+      updateIsAdvancedOpen,
+      applySearchState,
+      resetSearchState,
+      openMovieDetailDirect,
+      openPersonDetailDirect,
+      navigateToMovie,
+      navigateToPerson,
+      goBackDetail,
+      goBackToSearch,
+      recordCurrentDetailTitle,
+    ]
+  );
+
+  return <SearchContext.Provider value={contextValue}>{children}</SearchContext.Provider>;
+}
+
+export function useSearchContext(): SearchContextData {
+  const context = useContext(SearchContext);
+  if (!context) {
+    throw new Error('useSearchContext must be used within a SearchContextProvider');
+  }
+  return context;
 }

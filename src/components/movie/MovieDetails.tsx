@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import type { MovieDetails as MovieDetailsData } from '../../types';
 import { useSearchContext } from '../../contexts/SearchContext';
 import { useWatchlist } from '../../contexts/WatchlistContext';
 import { imageConfig } from '../../config/imageConfig';
@@ -21,9 +22,12 @@ const STORAGE_KEY_WHERE_TO_WATCH_VISIBLE = 'movie_search_where_to_watch_visible'
 const STORAGE_KEY_CAST_VISIBLE = 'movie_search_cast_visible';
 const STORAGE_KEY_RECOMMENDATIONS_VISIBLE = 'movie_search_recommendations_visible';
 
-export function MovieDetails() {
+export interface MovieDetailsProps {
+  movieData: MovieDetailsData;
+}
+
+export function MovieDetails({ movieData }: MovieDetailsProps) {
   const {
-    movieData,
     detailHistory,
     navigateToMovie,
     navigateToPerson,
@@ -34,14 +38,10 @@ export function MovieDetails() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const trailerSectionRef = useRef<HTMLDivElement | null>(null);
 
-  // Automatically scroll dialog to top when movie changes
+  // Automatically scroll to top when movie changes
   useEffect(() => {
-    if (movieData?.id && rootRef.current) {
-      const scrollContainer = rootRef.current.closest('[data-dialog-scroll="true"]') as HTMLElement | null
-        || rootRef.current.closest('.overflow-y-auto') as HTMLElement | null;
-      if (scrollContainer) {
-        scrollContainer.scrollTo({ top: 0, behavior: 'smooth' });
-      }
+    if (movieData?.id) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [movieData?.id]);
 
@@ -141,18 +141,10 @@ export function MovieDetails() {
     ? previousItem.title || (previousItem.type === 'movie' ? 'Movie' : 'Person')
     : '';
 
-  const handleSelectMovie = async (newMovieId: number, title?: string) => {
-    // Scroll to top immediately on click without waiting for API fetch
-    if (rootRef.current) {
-      const scrollContainer =
-        (rootRef.current.closest('[data-dialog-scroll="true"]') as HTMLElement | null) ||
-        (rootRef.current.closest('.overflow-y-auto') as HTMLElement | null);
-      if (scrollContainer) {
-        scrollContainer.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    }
+  const handleSelectMovie = (newMovieId: number, title?: string) => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     setShowTrailer(false);
-    await navigateToMovie(newMovieId, title);
+    navigateToMovie(newMovieId, title);
   };
 
   const handleToggleTrailer = () => {

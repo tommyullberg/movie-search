@@ -1,93 +1,129 @@
-import React, { FormEvent, KeyboardEvent } from 'react';
-import { fetchSearchResults } from '../../services/tmdb.service';
-import { useSearchContext } from '../../contexts/SearchContext';
+import { useMemo, type FormEvent, type KeyboardEvent } from 'react';
 import { motion } from 'framer-motion';
-import { Film, AlertCircle, Loader2, Bookmark, User, Eye } from 'lucide-react';
-import { Skeleton } from '../ui/skeleton';
-import { Button } from '../ui/button';
-import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
-import { EmptyState } from '../ui/empty-state';
-import { useWatchlist } from '../../contexts/WatchlistContext';
+import { AlertCircle, Bookmark, Eye, Film, Loader2, User } from 'lucide-react';
+import { useSearchContext } from '../../contexts/SearchContext';
 import { useSettings } from '../../contexts/SettingsContext';
-import { SearchResult } from '../../types';
+import { useWatchlist } from '../../contexts/WatchlistContext';
+import { useMovieSearch } from '../../hooks';
+import { hasActiveAdvancedFilters } from '../../schemas/search.schema';
+import type { SearchResult } from '../../types';
 import { MovieCard } from '../movie';
 import { PersonCard } from '../person';
+import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
+import { Button } from '../ui/button';
+import { EmptyState } from '../ui/empty-state';
+import { Skeleton } from '../ui/skeleton';
 import { WatchlistToolbar } from '../watchlist';
 
 export type { SearchResult };
 
 export function SearchResults() {
   const {
-    searchResults,
-    isLoading,
-    isFetchingMore,
-    page,
-    totalPages,
     searchTerm,
     searchCategory,
-    appendSearchResults,
-    updatePage,
-    updateIsFetchingMore,
-    error,
     searchType,
     advancedFilters,
     openMovieDetailDirect,
     openPersonDetailDirect,
     highlightedMovieId,
+    surprisePoolOverride,
   } = useSearchContext();
 
-  const { getReview } = useWatchlist();
+  const { getReview, getSortedList, watchlist, watchedList, librarySort } = useWatchlist();
   const { region } = useSettings();
 
-  const openModal = (movieId: number, title?: string, event?: FormEvent<Element> | KeyboardEvent<Element>) => {
+  const isLocalLibrary = searchCategory === 'watchlist' || searchCategory === 'watched';
+
+  const {
+    data,
+    isLoading,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+    error,
+  } = useMovieSearch({
+    searchTerm,
+    searchCategory,
+    searchType,
+    advancedFilters,
+    region,
+    enabled: !isLocalLibrary,
+  });
+
+  const searchResults = useMemo<SearchResult[]>(() => {
+    if (surprisePoolOverride) {
+      return surprisePoolOverride;
+    }
+
+    if (searchCategory === 'watchlist') {
+      return getSortedList('watchlist');
+    }
+
+    if (searchCategory === 'watched') {
+      return getSortedList('watched');
+    }
+
+    if (!data) {
+      return [];
+    }
+
+    const seen = new Set<string>();
+    const combined: SearchResult[] = [];
+    for (const page of data.pages) {
+      for (const item of page.results) {
+        const key = `${item.id}-${item.media_type ?? 'movie'}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          combined.push(item);
+        }
+      }
+    }
+    return combined;
+  }, [data, getSortedList, librarySort, searchCategory, surprisePoolOverride, watchedList, watchlist]);
+
+  const openMovie = (
+    movieId: number,
+    title?: string,
+    event?: FormEvent<Element> | KeyboardEvent<Element>
+  ) => {
     if (event) event.preventDefault();
     openMovieDetailDirect(movieId, title);
   };
 
   const handleKeyDown = (movieId: number, title?: string, e?: KeyboardEvent<Element>) => {
     if (e && (e.key === 'Enter' || e.key === ' ')) {
-      openModal(movieId, title, e);
+      openMovie(movieId, title, e);
     }
   };
 
-  const openPersonModal = (personId: number, name?: string, event?: FormEvent<Element> | KeyboardEvent<Element>) => {
+  const openPerson = (
+    personId: number,
+    name?: string,
+    event?: FormEvent<Element> | KeyboardEvent<Element>
+  ) => {
     if (event) event.preventDefault();
     openPersonDetailDirect(personId, name);
   };
 
   const handlePersonKeyDown = (personId: number, name?: string, e?: KeyboardEvent<Element>) => {
     if (e && (e.key === 'Enter' || e.key === ' ')) {
-      openPersonModal(personId, name, e);
+      openPerson(personId, name, e);
     }
   };
 
-  const handleLoadMore = async () => {
-    if (page < totalPages) {
-      updateIsFetchingMore(true);
-      const nextPage = page + 1;
-      updatePage(nextPage);
-      const response = await fetchSearchResults({
-        searchTerm,
-        searchCategory,
-        page: nextPage,
-        searchType,
-        advancedFilters,
-        region,
-      });
-      if (response.status === 'success') {
-        appendSearchResults(response.data.results);
-      }
-      updateIsFetchingMore(false);
-    }
-  };
+  const hasActiveSearch = Boolean(
+    searchTerm || searchCategory || hasActiveAdvancedFilters(advancedFilters)
+  );
 
   if (error) {
     return (
       <div className="my-6">
         <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
+          <AlertCircle className="h-4 w-4" aria-hidden="true" />
           <AlertTitle>Could not load movies</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {error instanceof Error ? error.message : 'An unexpected error occurred.'}
+          </AlertDescription>
         </Alert>
       </div>
     );
@@ -96,9 +132,7 @@ export function SearchResults() {
   return (
     <section id="search-results-section" aria-label="Search results" className="mt-4 pb-16">
       {/* Toolbar for Watchlist & Watched lists */}
-      {(searchCategory === 'watchlist' || searchCategory === 'watched') && (
-        <WatchlistToolbar />
-      )}
+      {isLocalLibrary && <WatchlistToolbar />}
 
       {/* Cards Grid */}
       <div
@@ -109,27 +143,25 @@ export function SearchResults() {
       >
         {searchResults.map((result) => (
           <motion.div
-            key={`${result.id}-${result.media_type || 'movie'}`}
+            key={`${result.id}-${result.media_type ?? 'movie'}`}
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25 }}
             className="group"
           >
             {result.media_type === 'person' || (result.name && !result.title) ? (
-              /* Person Card */
               <PersonCard
                 person={result}
-                onClick={(e) => openPersonModal(result.id, result.name, e)}
+                onClick={(e) => openPerson(result.id, result.name, e)}
                 onKeyDown={(e) => handlePersonKeyDown(result.id, result.name, e)}
               />
             ) : (
-              /* Movie Card */
               <MovieCard
                 movie={result}
                 isHighlighted={highlightedMovieId === result.id}
                 searchCategory={searchCategory}
                 review={getReview(result.id)}
-                onClick={(e) => openModal(result.id, result.title, e)}
+                onClick={(e) => openMovie(result.id, result.title, e)}
                 onKeyDown={(e) => handleKeyDown(result.id, result.title, e)}
               />
             )}
@@ -150,7 +182,7 @@ export function SearchResults() {
       </div>
 
       {/* Empty State */}
-      {!isLoading && searchResults.length === 0 && Boolean(searchTerm || searchCategory || advancedFilters.genre || advancedFilters.year || advancedFilters.watchProvider || (advancedFilters.minRating && advancedFilters.minRating > 0)) && (
+      {!isLoading && searchResults.length === 0 && hasActiveSearch && (
         <EmptyState
           icon={
             searchCategory === 'watchlist' ? (
@@ -167,35 +199,37 @@ export function SearchResults() {
             searchCategory === 'watchlist'
               ? 'Your watchlist is empty'
               : searchCategory === 'watched'
-              ? 'No watched movies yet'
-              : searchType === 'person'
-              ? 'No actors or directors found'
-              : 'No movies found'
+                ? 'No watched movies yet'
+                : searchType === 'person'
+                  ? 'No actors or directors found'
+                  : 'No movies found'
           }
           description={
             searchCategory === 'watchlist'
               ? 'Click the bookmark icon on any movie card or in movie details to save it to your personal watchlist.'
               : searchCategory === 'watched'
-              ? 'Click the eye icon on any movie card or in movie details to keep track of movies you have watched.'
-              : searchType === 'person'
-              ? 'Try searching with another actor or director name.'
-              : 'Try adjusting your search query, filters, or streaming provider.'
+                ? 'Click the eye icon on any movie card or in movie details to keep track of movies you have watched.'
+                : searchType === 'person'
+                  ? 'Try searching with another actor or director name.'
+                  : 'Try adjusting your search query, filters, or streaming provider.'
           }
         />
       )}
 
       {/* Load More Button */}
-      {Boolean(page < totalPages && searchResults.length > 0 && !isLoading) && (
+      {Boolean(!isLocalLibrary && !surprisePoolOverride && hasNextPage && searchResults.length > 0 && !isLoading) && (
         <div className="mt-12 flex justify-center">
           <Button
             size="lg"
-            onClick={handleLoadMore}
-            disabled={isFetchingMore}
-            aria-busy={isFetchingMore}
+            onClick={() => {
+              void fetchNextPage();
+            }}
+            disabled={isFetchingNextPage}
+            aria-busy={isFetchingNextPage}
             aria-label="Load more movies from the database"
             className="rounded-full px-8 font-bold shadow-md"
           >
-            {isFetchingMore ? (
+            {isFetchingNextPage ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                 Loading movies...

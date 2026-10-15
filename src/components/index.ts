@@ -4,7 +4,6 @@ export { Header } from './Header';
 export {
   MovieCard,
   MovieDetails,
-  MovieModal,
   MovieHeroSection,
   KeyFactsSection,
   RatingNotesSection,
@@ -13,7 +12,7 @@ export {
   MovieCastSection,
   MovieRecommendationsSection,
   type MovieCardProps,
-  type MovieModalProps,
+  type MovieDetailsProps,
   type MovieHeroSectionProps,
   type KeyFactsSectionProps,
   type RatingNotesSectionProps,
@@ -25,10 +24,8 @@ export {
 export {
   PersonCard,
   PersonDetails,
-  PersonModal,
   PersonFilmography,
   type PersonCardProps,
-  type PersonModalProps,
   type PersonFilmographyProps,
 } from './person';
 export {

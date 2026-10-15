@@ -1,34 +1,21 @@
 import { useEffect } from 'react';
+import { BrowserRouter as Router } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
-import { Header, AnimatedRoutes, MovieModal, PersonModal, SettingsPanel, Footer } from './components';
-import { SearchContextProvider, useSearchContext } from './contexts/SearchContext';
+import { AnimatedRoutes, Footer, Header, SettingsPanel } from './components';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { SearchContextProvider } from './contexts/SearchContext';
+import { SettingsProvider } from './contexts/SettingsContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { WatchlistProvider } from './contexts/WatchlistContext';
-import { SettingsProvider } from './contexts/SettingsContext';
 import { queryClient } from './lib/query-client';
-import { BrowserRouter as Router } from 'react-router-dom';
-
-function DetailModals() {
-  const { selectedMovieId, selectedPersonId, closeAllDetails } = useSearchContext();
-
-  return (
-    <>
-      {Boolean(selectedMovieId > 0) && (
-        <MovieModal movieId={selectedMovieId} isOpen={selectedMovieId > 0} closeModal={closeAllDetails} />
-      )}
-      {Boolean(selectedPersonId > 0) && (
-        <PersonModal personId={selectedPersonId} isOpen={selectedPersonId > 0} closeModal={closeAllDetails} />
-      )}
-    </>
-  );
-}
 
 export default function App() {
   useEffect(() => {
     const isMobile = /Mobi|Android/i.test(navigator.userAgent);
     document.documentElement.classList.add(isMobile ? 'is-mobile' : 'is-not-mobile');
-    const isChromium = /Chrome|Chromium|Edg/i.test(navigator.userAgent) && !/Firefox/i.test(navigator.userAgent);
+    const isChromium =
+      /Chrome|Chromium|Edg/i.test(navigator.userAgent) && !/Firefox/i.test(navigator.userAgent);
     if (isChromium) {
       document.documentElement.classList.add('is-chromium');
     }
@@ -57,10 +44,11 @@ export default function App() {
                     tabIndex={-1}
                     className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 outline-none"
                   >
-                    <AnimatedRoutes />
+                    <ErrorBoundary>
+                      <AnimatedRoutes />
+                    </ErrorBoundary>
                   </main>
                   <Footer />
-                  <DetailModals />
                 </div>
               </SearchContextProvider>
             </SettingsProvider>

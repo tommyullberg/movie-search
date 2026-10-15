@@ -4,10 +4,6 @@ import type { PersonDetails as PersonDetailsData } from '../../types';
 import { useSearchContext } from '../../contexts/SearchContext';
 import { formatDate } from '../../utils/helpers';
 import { imageConfig } from '../../config/imageConfig';
-import {
-  DialogTitle,
-  DialogDescription,
-} from '../ui/dialog';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { ActionButton } from '../buttons/ActionButton';
@@ -24,7 +20,6 @@ import { PersonFilmography } from './PersonFilmography';
 
 interface PersonDetailsProps {
   personData: PersonDetailsData;
-  onClose: () => void;
 }
 
 export function PersonDetails({ personData }: PersonDetailsProps) {
@@ -32,14 +27,10 @@ export function PersonDetails({ personData }: PersonDetailsProps) {
   const { detailHistory, navigateToMovie, goBackDetail } = useSearchContext();
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  // Automatically scroll dialog to top when person changes
+  // Automatically scroll to top when person changes
   useEffect(() => {
-    if (personData?.id && rootRef.current) {
-      const scrollContainer = rootRef.current.closest('[data-dialog-scroll="true"]') as HTMLElement | null
-        || rootRef.current.closest('.overflow-y-auto') as HTMLElement | null;
-      if (scrollContainer) {
-        scrollContainer.scrollTo({ top: 0, behavior: 'smooth' });
-      }
+    if (personData?.id) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [personData?.id]);
 
@@ -66,13 +57,8 @@ export function PersonDetails({ personData }: PersonDetailsProps) {
     return age;
   };
 
-  // Open a movie details modal directly from filmography
-  const handleMovieClick = async (movieId: number, title?: string) => {
-    try {
-      await navigateToMovie(movieId, title);
-    } catch (err) {
-      console.error('Error opening movie from filmography:', err);
-    }
+  const handleMovieClick = (movieId: number, title?: string) => {
+    navigateToMovie(movieId, title);
   };
 
   const age = personData.birthday ? calculateAge(personData.birthday, personData.deathday) : null;
@@ -128,9 +114,9 @@ export function PersonDetails({ personData }: PersonDetailsProps) {
                 {personData.known_for_department}
               </Badge>
             )}
-            <DialogTitle className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               {personData.name}
-            </DialogTitle>
+            </h1>
           </div>
 
           {/* Quick Facts List */}
@@ -195,11 +181,11 @@ export function PersonDetails({ personData }: PersonDetailsProps) {
           <h3 id="person-bio-heading" className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-2">
             Biography
           </h3>
-          <DialogDescription className="text-sm sm:text-base leading-relaxed text-foreground font-normal whitespace-pre-line">
+          <p className="text-sm sm:text-base leading-relaxed text-foreground font-normal whitespace-pre-line">
             {bioIsLong && !isBioExpanded
               ? `${personData.biography.slice(0, 380)}...`
               : personData.biography}
-          </DialogDescription>
+          </p>
           {bioIsLong && (
             <button
               type="button"

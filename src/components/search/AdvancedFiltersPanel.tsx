@@ -1,48 +1,25 @@
-import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { SlidersHorizontal, RotateCcw, Tv } from 'lucide-react';
-import { Button } from '../ui/button';
-import { useSearchContext } from '../../contexts/SearchContext';
-import { useSettings } from '../../contexts/SettingsContext';
+import { RotateCcw, SlidersHorizontal, Tv } from 'lucide-react';
+import type { UseFormRegister } from 'react-hook-form';
 import { TMDB_GENRES } from '../../constants/api';
-import { sortBySchema } from '../../schemas/search.schema';
+import { useSettings } from '../../contexts/SettingsContext';
+import type { SearchFormValues } from '../../schemas/search.schema';
+import { Button } from '../ui/button';
 
 export interface AdvancedFiltersPanelProps {
   isOpen: boolean;
-  onApply: () => void;
-  onReset?: () => void;
+  register: UseFormRegister<SearchFormValues>;
+  hasActiveFilters: boolean;
+  onReset: () => void;
 }
 
-export function AdvancedFiltersPanel({ isOpen, onApply, onReset }: AdvancedFiltersPanelProps) {
-  const {
-    advancedFilters,
-    updateAdvancedFilters,
-    updateSearchCategory,
-  } = useSearchContext();
-
+export function AdvancedFiltersPanel({
+  isOpen,
+  register,
+  hasActiveFilters,
+  onReset,
+}: AdvancedFiltersPanelProps) {
   const { regionName, activeProviders } = useSettings();
-
-  const handleResetFilters = () => {
-    if (onReset) {
-      onReset();
-    } else {
-      updateAdvancedFilters({
-        genre: '',
-        year: '',
-        minRating: 0,
-        sortBy: 'popularity.desc',
-        watchProvider: '',
-      });
-    }
-  };
-
-  const hasActiveFilters = Boolean(
-    advancedFilters.genre ||
-    advancedFilters.year ||
-    (advancedFilters.minRating && advancedFilters.minRating > 0) ||
-    advancedFilters.watchProvider ||
-    (advancedFilters.sortBy && advancedFilters.sortBy !== 'popularity.desc')
-  );
 
   return (
     <AnimatePresence>
@@ -65,30 +42,28 @@ export function AdvancedFiltersPanel({ isOpen, onApply, onReset }: AdvancedFilte
             {hasActiveFilters && (
               <button
                 type="button"
-                onClick={handleResetFilters}
+                onClick={onReset}
                 className="text-xs text-muted-foreground hover:text-primary transition-colors font-medium flex items-center gap-1"
               >
-                <RotateCcw className="h-3 w-3" />
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 Reset filters
               </button>
             )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
-            {/* Streaming in Sweden */}
+            {/* Streaming provider */}
             <div>
-              <label htmlFor="filter-provider" className="block text-xs font-semibold text-muted-foreground mb-1.5 flex items-center gap-1.5">
+              <label
+                htmlFor="filter-provider"
+                className="text-xs font-semibold text-muted-foreground mb-1.5 flex items-center gap-1.5"
+              >
                 <Tv className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 <span>Stream in {regionName}</span>
               </label>
               <select
                 id="filter-provider"
-                value={advancedFilters.watchProvider || ''}
-                onChange={(e) => {
-                  const newProvider = e.target.value;
-                  updateAdvancedFilters((prev) => ({ ...prev, watchProvider: newProvider }));
-                  updateSearchCategory('');
-                }}
+                {...register('watchProvider')}
                 className="w-full h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="">Any / All Providers</option>
@@ -103,17 +78,15 @@ export function AdvancedFiltersPanel({ isOpen, onApply, onReset }: AdvancedFilte
 
             {/* Genre */}
             <div>
-              <label htmlFor="filter-genre" className="block text-xs font-semibold text-muted-foreground mb-1.5">
+              <label
+                htmlFor="filter-genre"
+                className="block text-xs font-semibold text-muted-foreground mb-1.5"
+              >
                 Genre
               </label>
               <select
                 id="filter-genre"
-                value={advancedFilters.genre || ''}
-                onChange={(e) => {
-                  const newGenre = e.target.value;
-                  updateAdvancedFilters((prev) => ({ ...prev, genre: newGenre }));
-                  updateSearchCategory('');
-                }}
+                {...register('genre')}
                 className="w-full h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="">All Genres</option>
@@ -127,41 +100,39 @@ export function AdvancedFiltersPanel({ isOpen, onApply, onReset }: AdvancedFilte
 
             {/* Release Year */}
             <div>
-              <label htmlFor="filter-year" className="block text-xs font-semibold text-muted-foreground mb-1.5">
+              <label
+                htmlFor="filter-year"
+                className="block text-xs font-semibold text-muted-foreground mb-1.5"
+              >
                 Release Year
               </label>
               <select
                 id="filter-year"
-                value={advancedFilters.year || ''}
-                onChange={(e) => {
-                  const newYear = e.target.value;
-                  updateAdvancedFilters((prev) => ({ ...prev, year: newYear }));
-                  updateSearchCategory('');
-                }}
+                {...register('year')}
                 className="w-full h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="">Any Year</option>
-                {Array.from({ length: 45 }, (_, i) => new Date().getFullYear() + 1 - i).map((yr) => (
-                  <option key={yr} value={yr.toString()}>
-                    {yr}
-                  </option>
-                ))}
+                {Array.from({ length: 45 }, (_, i) => new Date().getFullYear() + 1 - i).map(
+                  (yr) => (
+                    <option key={yr} value={yr.toString()}>
+                      {yr}
+                    </option>
+                  )
+                )}
               </select>
             </div>
 
             {/* Minimum Rating */}
             <div>
-              <label htmlFor="filter-rating" className="block text-xs font-semibold text-muted-foreground mb-1.5">
+              <label
+                htmlFor="filter-rating"
+                className="block text-xs font-semibold text-muted-foreground mb-1.5"
+              >
                 Minimum Rating
               </label>
               <select
                 id="filter-rating"
-                value={advancedFilters.minRating || 0}
-                onChange={(e) => {
-                  const newRating = Number(e.target.value);
-                  updateAdvancedFilters((prev) => ({ ...prev, minRating: newRating }));
-                  updateSearchCategory('');
-                }}
+                {...register('minRating', { valueAsNumber: true })}
                 className="w-full h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="0">Any Rating</option>
@@ -174,19 +145,15 @@ export function AdvancedFiltersPanel({ isOpen, onApply, onReset }: AdvancedFilte
 
             {/* Sort By */}
             <div>
-              <label htmlFor="filter-sort" className="block text-xs font-semibold text-muted-foreground mb-1.5">
+              <label
+                htmlFor="filter-sort"
+                className="block text-xs font-semibold text-muted-foreground mb-1.5"
+              >
                 Sort By
               </label>
               <select
                 id="filter-sort"
-                value={advancedFilters.sortBy || 'popularity.desc'}
-                onChange={(e) => {
-                  const parsedSort = sortBySchema.safeParse(e.target.value);
-                  if (parsedSort.success) {
-                    updateAdvancedFilters((prev) => ({ ...prev, sortBy: parsedSort.data }));
-                    updateSearchCategory('');
-                  }
-                }}
+                {...register('sortBy')}
                 className="w-full h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="popularity.desc">Most Popular</option>
@@ -198,12 +165,7 @@ export function AdvancedFiltersPanel({ isOpen, onApply, onReset }: AdvancedFilte
           </div>
 
           <div className="mt-3 pt-2.5 border-t border-border flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              onClick={onApply}
-              className="font-bold rounded-lg px-4"
-            >
+            <Button type="submit" size="sm" className="font-bold rounded-lg px-4">
               Apply Filters
             </Button>
           </div>

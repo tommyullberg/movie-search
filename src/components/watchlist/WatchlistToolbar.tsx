@@ -22,7 +22,7 @@ export function WatchlistToolbar(_props: WatchlistToolbarProps = {}) {
     exportLibrary,
     importLibrary,
   } = useWatchlist();
-  const { searchCategory, updateSearchCategory } = useSearchContext();
+  const { searchCategory, applySearchState } = useSearchContext();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
 
@@ -57,7 +57,7 @@ export function WatchlistToolbar(_props: WatchlistToolbarProps = {}) {
         <div className="flex items-center gap-1.5 p-1 rounded-xl bg-muted/70 border border-border/60 self-start md:self-auto">
           <button
             type="button"
-            onClick={() => updateSearchCategory('watchlist')}
+            onClick={() => applySearchState({ searchCategory: 'watchlist', searchTerm: '' })}
             className={`flex items-center gap-2 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
               searchCategory === 'watchlist'
                 ? 'bg-background text-foreground shadow-sm'
@@ -69,7 +69,7 @@ export function WatchlistToolbar(_props: WatchlistToolbarProps = {}) {
           </button>
           <button
             type="button"
-            onClick={() => updateSearchCategory('watched')}
+            onClick={() => applySearchState({ searchCategory: 'watched', searchTerm: '' })}
             className={`flex items-center gap-2 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
               searchCategory === 'watched'
                 ? 'bg-background text-foreground shadow-sm'

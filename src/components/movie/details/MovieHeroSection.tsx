@@ -5,7 +5,6 @@ import { imageConfig } from '../../../config/imageConfig';
 import { formatDate, formatYear } from '../../../utils/helpers';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
-import { DialogTitle, DialogDescription } from '../../ui/dialog';
 import { ActionButton } from '../../buttons/ActionButton';
 
 export interface MovieHeroSectionProps {
@@ -109,14 +108,14 @@ export function MovieHeroSection({
           </div>
 
           {/* Title & Year */}
-          <DialogTitle className="text-xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-foreground break-words">
+          <h1 className="text-xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-foreground break-words">
             {movie.title}{' '}
             {movie.release_date && (
               <span className="text-muted-foreground font-normal text-lg sm:text-2xl">
                 ({formatYear(movie.release_date)})
               </span>
             )}
-          </DialogTitle>
+          </h1>
 
           {/* Tagline */}
           {movie.tagline && (
@@ -163,9 +162,9 @@ export function MovieHeroSection({
 
         {/* Overview / Synopsis */}
         {movie.overview && (
-          <DialogDescription className="text-sm sm:text-base leading-relaxed text-foreground font-normal">
+          <p className="text-sm sm:text-base leading-relaxed text-foreground font-normal">
             {movie.overview}
-          </DialogDescription>
+          </p>
         )}
 
         {/* User Library Actions: Watchlist & Watched on their own dedicated row */}
