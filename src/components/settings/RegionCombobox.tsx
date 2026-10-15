@@ -6,11 +6,11 @@ import { useTheme } from '../../contexts/ThemeContext';
 
 export function CountryFlag({
   code,
-  name,
+  name: _name,
   className = 'w-5 h-3.5',
 }: {
   code: string;
-  name: string;
+  name?: string;
   className?: string;
 }) {
   const [error, setError] = useState(false);
@@ -73,14 +73,16 @@ export function RegionCombobox({ value, onChange, id = 'region-combobox' }: Regi
   // Focus search input when combobox opens
   useEffect(() => {
     if (isOpen) {
-      setHighlightedIndex(-1);
       const timer = setTimeout(() => {
+        setHighlightedIndex(-1);
         searchInputRef.current?.focus();
       }, 40);
       return () => clearTimeout(timer);
-    } else {
-      setSearchQuery('');
     }
+    const resetTimer = setTimeout(() => {
+      setSearchQuery('');
+    }, 0);
+    return () => clearTimeout(resetTimer);
   }, [isOpen]);
 
   // Click outside listener

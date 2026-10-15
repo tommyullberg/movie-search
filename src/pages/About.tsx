@@ -25,7 +25,7 @@ export default function About() {
         console.error('Could not load README.md', err);
       }
     };
-    loadMarkdown();
+    void loadMarkdown();
   }, []);
 
   const handleArticleClick = (e: React.MouseEvent<HTMLElement>) => {

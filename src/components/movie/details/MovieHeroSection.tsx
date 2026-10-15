@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, Calendar, Clock, Globe, Star, Play, X, DollarSign, Tv, Users, Sparkles } from 'lucide-react';
+import { ExternalLink, Calendar, Clock, Star, Play, X, DollarSign, Tv, Users, Sparkles } from 'lucide-react';
 import type { MovieDetails, CrewMember, VideoItem } from '../../../types';
 import { imageConfig } from '../../../config/imageConfig';
 import { formatDate, formatYear } from '../../../utils/helpers';

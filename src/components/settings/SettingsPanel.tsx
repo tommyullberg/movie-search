@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Settings, Globe, Tv, ShieldCheck, Trash2, AlertTriangle, Check, RefreshCw } from "lucide-react";
+import { X, Settings, Globe, Tv, ShieldCheck, Trash2, AlertTriangle, Check } from "lucide-react";
 import { useSettings } from "../../contexts/SettingsContext";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useWatchlist } from "../../contexts/WatchlistContext";
-import { SUPPORTED_REGIONS } from "../../config/regions";
 import { APP_NAME, APP_VERSION } from "../../config/version";
 import { Button } from "../ui/button";
 import { RegionCombobox, CountryFlag } from "./RegionCombobox";
@@ -13,7 +12,6 @@ export function SettingsPanel() {
   const {
     region,
     regionName,
-    regionFlag,
     allProvidersEnabled,
     selectedProviderIds,
     isSettingsOpen,
@@ -40,9 +38,9 @@ export function SettingsPanel() {
   useEffect(() => {
     if (isSettingsOpen) {
       previousFocusRef.current = document.activeElement as HTMLElement | null;
-      setIsConfirmingClear(false);
-      setClearSuccess(false);
       const timer = setTimeout(() => {
+        setIsConfirmingClear(false);
+        setClearSuccess(false);
         closeBtnRef.current?.focus();
       }, 50);
       return () => clearTimeout(timer);

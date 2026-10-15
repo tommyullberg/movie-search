@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode, useMemo } from 'react';
+import { createContext, useContext, useState, ReactNode, useMemo } from 'react';
 import {
   SUPPORTED_REGIONS,
   StreamingProvider,
@@ -229,6 +229,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useSettings() {
   const context = useContext(SettingsContext);
   if (!context) {

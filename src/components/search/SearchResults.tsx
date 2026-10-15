@@ -30,7 +30,7 @@ export function SearchResults() {
     surprisePoolOverride,
   } = useSearchContext();
 
-  const { getReview, getSortedList, watchlist, watchedList, librarySort } = useWatchlist();
+  const { getReview, getSortedList } = useWatchlist();
   const { region, regionName, activeProviders } = useSettings();
 
   const isLocalLibrary = searchCategory === 'watchlist' || searchCategory === 'watched';
@@ -80,7 +80,7 @@ export function SearchResults() {
       }
     }
     return combined;
-  }, [data, getSortedList, librarySort, searchCategory, surprisePoolOverride, watchedList, watchlist]);
+  }, [data, getSortedList, searchCategory, surprisePoolOverride]);
 
   const openMovie = (
     movieId: number,

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMotionValue, animate } from 'framer-motion';
-import { Dices, X, ChevronDown, AlertCircle, RotateCcw } from 'lucide-react';
+import { Dices, ChevronDown, AlertCircle, RotateCcw } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
@@ -87,132 +87,141 @@ export function SurprisePickerModal({
     };
   }, [isOpen]);
 
-  // Start initial shuffle when modal opens
-  useEffect(() => {
-    if (isOpen) {
-      const normalized = getNormalizedSource(initialSource);
-      setSource(normalized);
-      startNewShuffle(normalized);
-    } else {
+  const fetchTop50 = useCallback(
+    async (chosenSource: string): Promise<SearchResult[]> => {
+      if (chosenSource === 'watchlist') {
+        return watchlist.slice(0, 50);
+      }
+      if (chosenSource === 'watched') {
+        return watchedList.slice(0, 50);
+      }
+
+      return queryClient.fetchQuery({
+        queryKey: tmdbKeys.surprisePool(chosenSource, region),
+        queryFn: async ({ signal }) =>
+          unwrapApiResponse(await getSurprisePool(chosenSource, region, signal)),
+      });
+    },
+    [region, watchedList, watchlist]
+  );
+
+  const startNewShuffle = useCallback(
+    async (chosenSource: string) => {
       if (animationControlsRef.current) {
         animationControlsRef.current.stop();
       }
-    }
-  }, [isOpen]);
+      setErrorMessage(null);
+      setWinner(null);
+      setIsLoadingPool(true);
 
-  const fetchTop50 = async (chosenSource: string): Promise<SearchResult[]> => {
-    if (chosenSource === 'watchlist') {
-      return watchlist.slice(0, 50);
-    }
-    if (chosenSource === 'watched') {
-      return watchedList.slice(0, 50);
-    }
-
-    return queryClient.fetchQuery({
-      queryKey: tmdbKeys.surprisePool(chosenSource, region),
-      queryFn: async ({ signal }) => unwrapApiResponse(await getSurprisePool(chosenSource, region, signal)),
-    });
-  };
-
-  const startNewShuffle = async (chosenSource = source) => {
-    if (animationControlsRef.current) {
-      animationControlsRef.current.stop();
-    }
-    setErrorMessage(null);
-    setWinner(null);
-    setIsLoadingPool(true);
-
-    try {
-      const top50 = await fetchTop50(chosenSource);
-      if (top50.length === 0) {
-        if (chosenSource === 'watchlist') {
-          setErrorMessage('Your watchlist is empty. Add movies first!');
-        } else if (chosenSource === 'watched') {
-          setErrorMessage('Your watched list is empty. Mark movies as watched first!');
-        } else {
-          setErrorMessage('Could not find any movies for the selected category.');
+      try {
+        const top50 = await fetchTop50(chosenSource);
+        if (top50.length === 0) {
+          if (chosenSource === 'watchlist') {
+            setErrorMessage('Your watchlist is empty. Add movies first!');
+          } else if (chosenSource === 'watched') {
+            setErrorMessage('Your watched list is empty. Mark movies as watched first!');
+          } else {
+            setErrorMessage('Could not find any movies for the selected category.');
+          }
+          setIsLoadingPool(false);
+          return;
         }
+
+        // Fisher-Yates shuffle the entire list so cards and neighbors are completely randomized on every roll
+        const shuffled = [...top50];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+
+        // Pick a random winner from the pool
+        const randomWinnerIndex = Math.floor(Math.random() * shuffled.length);
+        const winningMovie = shuffled[randomWinnerIndex];
+
+        // Dynamic target stop index:
+        const L = shuffled.length;
+        let minTarget = 1;
+        let maxTarget = 1;
+
+        if (L <= 1) {
+          minTarget = 0;
+          maxTarget = 0;
+        } else if (L >= 26) {
+          minTarget = 20;
+          maxTarget = L - 5;
+        } else {
+          minTarget = Math.max(1, Math.floor(L / 2));
+          maxTarget = Math.max(minTarget, L - 1);
+        }
+
+        const chosenTargetIndex =
+          Math.floor(Math.random() * (maxTarget - minTarget + 1)) + minTarget;
+
+        // Swap the winner with the card at the chosen target stop index
+        const reelCandidates = [...shuffled];
+        const movieAtTarget = reelCandidates[chosenTargetIndex];
+        reelCandidates[chosenTargetIndex] = winningMovie;
+        reelCandidates[randomWinnerIndex] = movieAtTarget;
+
+        setCandidates(reelCandidates);
+        setTargetIndex(chosenTargetIndex);
+
         setIsLoadingPool(false);
-        return;
+        setIsRolling(true);
+
+        // Reset starting offset to 0
+        x.set(0);
+
+        // Calculate final target position to center the winning card
+        setTimeout(() => {
+          const measuredWidth = containerRef.current?.offsetWidth || containerWidth || 600;
+          setContainerWidth(measuredWidth);
+          const finalX =
+            measuredWidth / 2 - (chosenTargetIndex * SLOT_WIDTH + CARD_WIDTH / 2);
+
+          // Calculate natural spin duration based on distance travelled
+          const spinDuration = Math.min(3.8, Math.max(1.8, (chosenTargetIndex / 30) * 3.8));
+
+          // Animate with slot-machine deceleration
+          animationControlsRef.current = animate(x, finalX, {
+            duration: spinDuration,
+            ease: [0.12, 0.85, 0.32, 1],
+            onComplete: () => {
+              setIsRolling(false);
+              setWinner(winningMovie);
+            },
+          });
+        }, 50);
+      } catch {
+        setErrorMessage('An error occurred while loading movies.');
+        setIsLoadingPool(false);
+        setIsRolling(false);
       }
+    },
+    [CARD_WIDTH, SLOT_WIDTH, containerWidth, fetchTop50, x]
+  );
 
-      // Fisher-Yates shuffle the entire list so cards and neighbors are completely randomized on every roll
-      const shuffled = [...top50];
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  // Start initial shuffle when modal opens
+  useEffect(() => {
+    if (!isOpen) {
+      if (animationControlsRef.current) {
+        animationControlsRef.current.stop();
       }
-
-      // Pick a random winner from the pool
-      const randomWinnerIndex = Math.floor(Math.random() * shuffled.length);
-      const winningMovie = shuffled[randomWinnerIndex];
-
-      // Dynamic target stop index:
-      // For lists >= 26: random position between 20 and (totalLength - 5)
-      // For shorter lists: randomized in latter half, never at index 0 (unless totalLength is 1)
-      const L = shuffled.length;
-      let minTarget = 1;
-      let maxTarget = 1;
-
-      if (L <= 1) {
-        minTarget = 0;
-        maxTarget = 0;
-      } else if (L >= 26) {
-        minTarget = 20;
-        maxTarget = L - 5;
-      } else {
-        minTarget = Math.max(1, Math.floor(L / 2));
-        maxTarget = Math.max(minTarget, L - 1);
-      }
-
-      const chosenTargetIndex =
-        Math.floor(Math.random() * (maxTarget - minTarget + 1)) + minTarget;
-
-      // Swap the winner with the card at the chosen target stop index
-      const reelCandidates = [...shuffled];
-      const movieAtTarget = reelCandidates[chosenTargetIndex];
-      reelCandidates[chosenTargetIndex] = winningMovie;
-      reelCandidates[randomWinnerIndex] = movieAtTarget;
-
-      setCandidates(reelCandidates);
-      setTargetIndex(chosenTargetIndex);
-
-      setIsLoadingPool(false);
-      setIsRolling(true);
-
-      // Reset starting offset to 0
-      x.set(0);
-
-      // Calculate final target position to center the winning card
-      setTimeout(() => {
-        const measuredWidth = containerRef.current?.offsetWidth || containerWidth || 600;
-        setContainerWidth(measuredWidth);
-        const finalX =
-          measuredWidth / 2 - (chosenTargetIndex * SLOT_WIDTH + CARD_WIDTH / 2);
-
-        // Calculate natural spin duration based on distance travelled
-        const spinDuration = Math.min(3.8, Math.max(1.8, (chosenTargetIndex / 30) * 3.8));
-
-        // Animate with slot-machine deceleration
-        animationControlsRef.current = animate(x, finalX, {
-          duration: spinDuration,
-          ease: [0.12, 0.85, 0.32, 1],
-          onComplete: () => {
-            setIsRolling(false);
-            setWinner(winningMovie);
-          },
-        });
-      }, 50);
-    } catch {
-      setErrorMessage('An error occurred while loading movies.');
-      setIsLoadingPool(false);
-      setIsRolling(false);
+      return;
     }
-  };
+
+    const normalized = getNormalizedSource(initialSource);
+    const timer = setTimeout(() => {
+      setSource(normalized);
+      void startNewShuffle(normalized);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [initialSource, isOpen, startNewShuffle]);
 
   const handleSourceChange = (newSource: string) => {
     setSource(newSource);
-    startNewShuffle(newSource);
+    void startNewShuffle(newSource);
   };
 
   const handleApplyToGrid = () => {

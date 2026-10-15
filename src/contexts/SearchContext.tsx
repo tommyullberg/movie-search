@@ -27,7 +27,6 @@ interface SearchContextData {
   detailHistory: DetailHistoryItem[];
   highlightedMovieId: number;
   surprisePoolOverride: SearchResult[] | null;
-  lastSearchUrl: string;
   updateHighlightedMovieId: (id: number) => void;
   setSurprisePoolOverride: (pool: SearchResult[] | null) => void;
   updateIsAdvancedOpen: (open: boolean) => void;
@@ -59,30 +58,24 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
   const parsedUrlState = useMemo(() => parseSearchParamsFromUrl(searchParams), [searchParams]);
 
   const [isAdvancedOpen, setIsAdvancedOpen] = useState<boolean>(() => {
-    const saved = localStorage.getItem('movie-search-advanced-open') === 'true';
-    return saved || hasActiveAdvancedFilters(parsedUrlState.advancedFilters);
+    return localStorage.getItem('movie-search-advanced-open') === 'true';
   });
   const [detailHistory, setDetailHistory] = useState<DetailHistoryItem[]>([]);
   const [highlightedMovieId, setHighlightedMovieId] = useState<number>(0);
   const [surprisePoolOverride, setSurprisePoolOverride] = useState<SearchResult[] | null>(null);
-  const [lastSearchUrl, setLastSearchUrl] = useState<string>('/');
+  const lastSearchUrlRef = useRef<string>('/');
   const savedScrollPositionsRef = useRef<Map<string, number>>(new Map());
   const enteredDetailFromSearchRef = useRef<boolean>(false);
+
+  const effectiveIsAdvancedOpen =
+    isAdvancedOpen || hasActiveAdvancedFilters(parsedUrlState.advancedFilters);
 
   // Remember last search URL when browsing the home route
   useEffect(() => {
     if (location.pathname === '/') {
-      const nextUrl = location.search ? `/${location.search}` : '/';
-      setLastSearchUrl(nextUrl);
+      lastSearchUrlRef.current = location.search ? `/${location.search}` : '/';
     }
   }, [location.pathname, location.search]);
-
-  // Ensure advanced panel opens automatically if a bookmarked URL includes active filters
-  useEffect(() => {
-    if (hasActiveAdvancedFilters(parsedUrlState.advancedFilters)) {
-      setIsAdvancedOpen(true);
-    }
-  }, [parsedUrlState.advancedFilters]);
 
   const updateIsAdvancedOpen = useCallback((open: boolean) => {
     setIsAdvancedOpen(open);
@@ -195,8 +188,8 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
       return;
     }
     setDetailHistory([]);
-    void navigate(lastSearchUrl);
-  }, [detailHistory, lastSearchUrl, navigate]);
+    void navigate(lastSearchUrlRef.current);
+  }, [detailHistory, navigate]);
 
   const goBackToSearch = useCallback(() => {
     const stepsBack = detailHistory.length;
@@ -207,8 +200,8 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
       return;
     }
     enteredDetailFromSearchRef.current = false;
-    void navigate(lastSearchUrl);
-  }, [detailHistory.length, lastSearchUrl, navigate]);
+    void navigate(lastSearchUrlRef.current);
+  }, [detailHistory.length, navigate]);
 
   const recordCurrentDetailTitle = useCallback(
     (type: 'movie' | 'person', id: number, title: string) => {
@@ -234,12 +227,11 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
       searchCategory: parsedUrlState.searchCategory,
       searchTerm: parsedUrlState.searchTerm,
       searchType: parsedUrlState.searchType,
-      isAdvancedOpen,
+      isAdvancedOpen: effectiveIsAdvancedOpen,
       advancedFilters: parsedUrlState.advancedFilters,
       detailHistory,
       highlightedMovieId,
       surprisePoolOverride,
-      lastSearchUrl,
       updateHighlightedMovieId: setHighlightedMovieId,
       setSurprisePoolOverride,
       updateIsAdvancedOpen,
@@ -258,11 +250,10 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
     }),
     [
       parsedUrlState,
-      isAdvancedOpen,
+      effectiveIsAdvancedOpen,
       detailHistory,
       highlightedMovieId,
       surprisePoolOverride,
-      lastSearchUrl,
       updateIsAdvancedOpen,
       applySearchState,
       resetSearchState,
@@ -282,6 +273,7 @@ export function SearchContextProvider({ children }: SearchProviderProps) {
   return <SearchContext.Provider value={contextValue}>{children}</SearchContext.Provider>;
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useSearchContext(): SearchContextData {
   const context = useContext(SearchContext);
   if (!context) {

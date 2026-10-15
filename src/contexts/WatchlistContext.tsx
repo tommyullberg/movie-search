@@ -300,31 +300,47 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
   };
 
   const importLibrary = (jsonString: string): { importedWatchlist: number; importedWatched: number; importedReviews: number } => {
-    let parsed: any;
+    let parsed: unknown;
     try {
-      parsed = JSON.parse(jsonString);
+      parsed = JSON.parse(jsonString) as unknown;
     } catch {
       throw new Error('Invalid JSON format');
     }
 
-    let importedWlRaw: any[] = [];
-    let importedWatchedRaw: any[] = [];
-    let importedReviewsRaw: Record<string | number, MovieReview> = {};
+    let importedWlRaw: unknown[] = [];
+    let importedWatchedRaw: unknown[] = [];
+    let importedReviewsRaw: Record<string, MovieReview> = {};
+
+    const isRecord = (val: unknown): val is Record<string, unknown> =>
+      typeof val === 'object' && val !== null && !Array.isArray(val);
+
+    const isMovieCandidate = (item: unknown): item is SearchResult | MovieDetails =>
+      isRecord(item) && typeof item.id === 'number' && typeof item.title === 'string' && item.title.length > 0;
 
     if (Array.isArray(parsed)) {
       importedWlRaw = parsed;
-    } else if (parsed && typeof parsed === 'object') {
+    } else if (isRecord(parsed)) {
       if (Array.isArray(parsed.watchlist)) importedWlRaw = parsed.watchlist;
       if (Array.isArray(parsed.watchedList)) importedWatchedRaw = parsed.watchedList;
-      if (parsed.reviews && typeof parsed.reviews === 'object' && !Array.isArray(parsed.reviews)) {
-        importedReviewsRaw = parsed.reviews;
+      if (isRecord(parsed.reviews)) {
+        const nextReviews: Record<string, MovieReview> = {};
+        for (const [key, val] of Object.entries(parsed.reviews)) {
+          if (isRecord(val)) {
+            nextReviews[key] = {
+              rating: typeof val.rating === 'number' ? val.rating : undefined,
+              notes: typeof val.notes === 'string' ? val.notes : undefined,
+              updatedAt: typeof val.updatedAt === 'number' ? val.updatedAt : Date.now(),
+            };
+          }
+        }
+        importedReviewsRaw = nextReviews;
       }
     } else {
       throw new Error('Unsupported JSON structure');
     }
 
-    const validWl = importedWlRaw.filter((m) => m && typeof m.id === 'number' && m.title).map(normalizeMovie);
-    const validWatched = importedWatchedRaw.filter((m) => m && typeof m.id === 'number' && m.title).map(normalizeMovie);
+    const validWl = importedWlRaw.filter(isMovieCandidate).map(normalizeMovie);
+    const validWatched = importedWatchedRaw.filter(isMovieCandidate).map(normalizeMovie);
 
     // Compute added counts based on existing state
     const currentWlIds = new Set(watchlist.map((m) => m.id));
@@ -415,6 +431,7 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useWatchlist() {
   const context = useContext(WatchlistContext);
   if (context === undefined) {

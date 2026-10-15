@@ -40,7 +40,7 @@ export function WatchlistToolbar(_props: WatchlistToolbarProps = {}) {
         setImportFeedback(`Imported ${res.importedWatchlist} to Watchlist, ${res.importedWatched} to Watched (${res.importedReviews} ratings/notes)!`);
       }
       setTimeout(() => setImportFeedback(null), 5000);
-    } catch (err) {
+    } catch {
       setImportFeedback('Failed to import: Please select a valid JSON backup file.');
       setTimeout(() => setImportFeedback(null), 5000);
     } finally {
