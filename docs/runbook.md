@@ -12,7 +12,9 @@ The repository deploys to **GitHub Pages** using an automated GitHub Actions wor
 
 ```text
 https://tommyullberg.github.io/movie-search/
-├── /              Modern Version 2 (React 19, Vite, Tailwind CSS v4)
+├── /              Modern Version 2 (React 19, Vite, TanStack Query, Tailwind CSS v4)
+├── /movie/:id     Full-page movie details view
+├── /person/:id    Full-page actor & director profile view
 ├── /about/        Modern v2 About documentation
 ├── /docs/images/  Showcase screenshots, media, and video assets
 ├── /v1/           Legacy Version 1 (React 18, Create React App)
@@ -23,7 +25,7 @@ https://tommyullberg.github.io/movie-search/
 
 - **Trigger Policy**: Triggered on pushing Git release tags matching SemVer (`v[2-9].*`, e.g., `v2.0.0`, `v2.1.0`), as well as manual trigger (`workflow_dispatch`).
 - **SemVer Validation**: Enforces SemVer compliance and verifies that the tag's major version is >= 2.
-- **Node.js 22 Runtime**: Executes on Node.js 22 with dependency caching, performs automated typechecking (`tsc -b`), and compiles the Vite production bundle.
+- **Node.js 22 Runtime & Quality Gate**: Executes on Node.js 22 with dependency caching, runs the full `npm run quality` suite (`oxlint --type-aware`, `tsc -b --noEmit`, `type-coverage >= 99%`, and Vitest), and compiles the Vite production bundle.
 - **Legacy v1 Preservation**: Extracts the legacy Version 1 build artifact from the `gh-pages` branch into `dist/v1/`, including its original README markdown and dedicated SPA route handling (`/v1/about/index.html`).
 - **Clean Root Deployment**: Cleans up legacy Create React App root files on the `gh-pages` branch while deploying modern Version 2 to the root, preserving `/v1/` intact.
 - **SPA Fallback**: Prepares a root `404.html` and pre-rendered subroutes so direct URLs and page refreshes work seamlessly on GitHub Pages.
@@ -86,7 +88,7 @@ Verify both live application targets once the pipeline completes:
 
 1. **Modern Version 2 (Root)**:
    - URL: [https://tommyullberg.github.io/movie-search/](https://tommyullberg.github.io/movie-search/)
-   - Check movie grid rendering, filters, modal dialogs, and SVG favicon.
+   - Check movie grid rendering, bookmarkable search/filter URLs, full-page detail views (`/movie/:id`, `/person/:id`), hard reload on nested routes, and SVG favicon.
 2. **Modern Version 2 About View**:
    - URL: [https://tommyullberg.github.io/movie-search/about](https://tommyullberg.github.io/movie-search/about)
    - Verify screenshots, collapsible gallery, and local video walkthrough playback.
